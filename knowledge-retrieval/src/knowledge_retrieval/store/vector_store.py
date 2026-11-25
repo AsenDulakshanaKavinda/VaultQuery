@@ -1,6 +1,6 @@
-from qdrant_client import QdrantClient
-from qdrant_client import models
 from functools import lru_cache
+
+from qdrant_client import QdrantClient, models
 
 from knowledge_retrieval.core import get_settings
 

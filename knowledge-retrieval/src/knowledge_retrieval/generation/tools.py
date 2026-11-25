@@ -1,8 +1,8 @@
-from langchain.tools import tool, ToolException
+from langchain.tools import ToolException, tool
 
-from knowledge_retrieval.retrieval import HybridRetrievalEngine, get_hybrid_retrieval_engine
+from knowledge_retrieval.api.dependency import get_retrieval_engine
+from knowledge_retrieval.retrieval import HybridRetrievalEngine
 from knowledge_retrieval.schemas import SearchRequest
-
 
 
 @tool(
@@ -32,8 +32,8 @@ def search_documents(
             top_k=top_k,
             min_confidence=min_confidence
         )
-        search_engine: HybridRetrievalEngine = get_hybrid_retrieval_engine()
+        search_engine: HybridRetrievalEngine = get_retrieval_engine()
         result = search_engine.search(req=payload)
         return result.model_dump_json()
     except PermissionError as exc:
-        raise ToolException(f"error while using tool: {str(exc)}")
+        raise ToolException(f"error while using tool: {exc!s}")

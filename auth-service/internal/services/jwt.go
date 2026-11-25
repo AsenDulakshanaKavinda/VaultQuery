@@ -3,24 +3,60 @@ package services
 import (
 	"AuthService/internal/config"
 	"AuthService/internal/models"
+	"crypto/rsa"
 	"errors"
 	"fmt"
 	"log"
+	"os"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
 )
-
-// var jwtSecret = []byte(os.Getenv("SECRET_JWT_KEY"))
 
 var (
 	ErrInvalidToken = errors.New("invalid or tampered token")
 	ErrExpiredToken = errors.New("token has expired")
 )
 
+func loadPrivateKey(path string) (*rsa.PrivateKey, error) {
+	keyBytes, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read private key: %w", err)
+	}
+
+	key, err := jwt.ParseRSAPrivateKeyFromPEM(keyBytes)
+	if err != nil {
+		return nil, fmt.Errorf("failed to parse private key: %w", err)
+	}
+	return key, nil
+}
+
+func loadPublicKey(path string) (*rsa.PublicKey, error) {
+	keyBytes, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read private key: %w", err)
+	}
+
+	key, err := jwt.ParseRSAPublicKeyFromPEM(keyBytes)
+	if err != nil {
+		return nil, fmt.Errorf("failed to parse private key: %w", err)
+	}
+	return key, nil
+}
+
 // GenerateToken creates a signed JWT string valid for 6 hours
 // return signedToken, expiresInSeconds, error
 func GenerateToken(user *models.User) (string, int64, error) {
+	settings, err := config.LoadSettings()
+	if err != nil {
+		return "", 0, fmt.Errorf("failed to load settings: %w", err)
+	}
+
+	privatekey, err := loadPrivateKey(settings.JWTAccessPrivateKeyPath)
+	if err != nil {
+		return "", 0, err
+	}
+
 	expirationTime := time.Now().Add(6 * time.Hour)
 	expiresInSeconds := int64(6 * 60 * 60)
 
@@ -28,6 +64,7 @@ func GenerateToken(user *models.User) (string, int64, error) {
 		UserID:       user.ID,
 		Username:     user.Name,
 		Role:         user.Role,
+		Groups:       user.Groups,
 		Organization: user.Organization,
 	}
 
@@ -35,16 +72,11 @@ func GenerateToken(user *models.User) (string, int64, error) {
 	claims.IssuedAt = jwt.NewNumericDate(time.Now())
 	claims.Issuer = "AuthService"
 	claims.Subject = user.ID
+	claims.Audience = jwt.ClaimStrings{"data-platform"}
 
-	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
+	token := jwt.NewWithClaims(jwt.SigningMethodRS256, claims)
 
-	settings, err := config.LoadSettings()
-	if err != nil {
-		log.Printf("failed to read secret refresh key: %v\n", err)
-	}
-
-	secret := []byte(settings.SecretRefreshKey)
-	signedToken, err := token.SignedString(secret)
+	signedToken, err := token.SignedString(privatekey)
 	if err != nil {
 		return "", 0, fmt.Errorf("failed to sign token: %w", err)
 	}
@@ -52,22 +84,31 @@ func GenerateToken(user *models.User) (string, int64, error) {
 	return signedToken, expiresInSeconds, nil
 }
 
-// ValidateToken parses, verifies the signature, and returns claims from a JWT string
 func ValidateToken(tokenString string) (*models.CustomClaims, error) {
-	// parse the token with claims validation
-	token, err := jwt.ParseWithClaims(tokenString, &models.CustomClaims{}, func(token *jwt.Token) (interface{}, error) {
-		// verify that the signing method matches expected HMAC algorithm (HS256)
-		if _, ok := token.Method.(*jwt.SigningMethodHMAC); !ok {
-			return nil, fmt.Errorf("unexpected signing method: %v", token.Header["alg"])
-		}
+	settings, err := config.LoadSettings()
+	if err != nil {
+		return nil, fmt.Errorf("failed to load settings: %w", err)
+	}
 
-		settings, err := config.LoadSettings()
-		if err != nil {
-			log.Printf("failed to read secret refresh key: %v\n", err)
-		}
-		secret := []byte(settings.SecretRefreshKey)
-		return secret, nil
-	})
+	publicKey, err := loadPublicKey(settings.JWTAccessPublicKeyPath)
+	if err != nil {
+		return nil, err
+	}
+
+	claims := &models.CustomClaims{}
+
+	token, err := jwt.ParseWithClaims(
+		tokenString,
+		claims,
+		func(token *jwt.Token) (interface{}, error) {
+			if token.Method != jwt.SigningMethodRS256 {
+				return nil, fmt.Errorf("unexpected signing method: %v", token.Header["alg"])
+			}
+			return publicKey, nil
+		},
+		jwt.WithValidMethods([]string{"RS256"}),
+		jwt.WithIssuer("AuthService-Refresh"),
+	)
 
 	if err != nil {
 		if errors.Is(err, jwt.ErrTokenExpired) {
@@ -76,16 +117,12 @@ func ValidateToken(tokenString string) (*models.CustomClaims, error) {
 		return nil, ErrInvalidToken
 	}
 
-	// extract and validate claims
-	claims, ok := token.Claims.(*models.CustomClaims)
-	if !ok || !token.Valid {
+	if !token.Valid {
 		return nil, ErrInvalidToken
 	}
 
 	return claims, nil
 }
-
-// var refreshJwtSecret = []byte(getRefreshSecret())
 
 func getRefreshSecret() string {
 	settings, err := config.LoadSettings()
@@ -109,6 +146,7 @@ func GenerateRefreshToken(user *models.User) (string, int64, error) {
 		UserID:       user.ID,
 		Username:     user.Name,
 		Role:         user.Role,
+		Groups:       user.Groups,
 		Organization: user.Organization,
 	}
 

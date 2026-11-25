@@ -1,9 +1,8 @@
-from fastapi import FastAPI, Depends, HTTPException, status
-from knowledge_retrieval.retrieval import HybridRetrievalEngine
+from fastapi import Depends, FastAPI, HTTPException, status
+
 from knowledge_retrieval.api.dependency import get_retrieval_engine
+from knowledge_retrieval.retrieval import HybridRetrievalEngine
 from knowledge_retrieval.schemas import SearchRequest
-
-
 
 app = FastAPI()
 

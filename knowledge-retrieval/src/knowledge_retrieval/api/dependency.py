@@ -1,4 +1,3 @@
-from fastapi import Depends
 
 from knowledge_retrieval.retrieval import HybridRetrievalEngine
 

@@ -1,3 +1,7 @@
-from knowledge_retrieval.schemas.schemas import SearchRequest, SearchResponse, RetrievedChunk
+from knowledge_retrieval.schemas.schemas import (
+    RetrievedChunk,
+    SearchRequest,
+    SearchResponse,
+)
 
-__all__ = ["SearchRequest", "SearchResponse", "RetrievedChunk"]
+__all__ = ["RetrievedChunk", "SearchRequest", "SearchResponse"]

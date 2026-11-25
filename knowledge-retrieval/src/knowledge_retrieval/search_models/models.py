@@ -1,6 +1,8 @@
 from pathlib import Path
+
 from fastembed import SparseTextEmbedding, TextEmbedding
 from fastembed.rerank.cross_encoder import TextCrossEncoder
+
 from knowledge_retrieval.core import get_settings
 
 settings = get_settings()

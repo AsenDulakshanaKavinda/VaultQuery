@@ -19,7 +19,7 @@ dependencies = [
     "uvicorn>=0.54.0",
     "sentence-transformers>=6.2.0",
     "langgraph-checkpoint-postgres>=3.2.1",
-
+    "jwt>=1.4.0",
 ]
 
 [project.scripts]

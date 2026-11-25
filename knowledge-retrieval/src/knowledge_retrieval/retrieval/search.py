@@ -4,14 +4,23 @@ import os
 import time
 from typing import Any
 
-from knowledge_retrieval.schemas.schemas import ChunkMetadata, RetrievedChunk, SearchRequest, SearchResponse
-from knowledge_retrieval.store import get_qdrant_client
-from knowledge_retrieval.search_models import get_reranker_model, get_sparse_model, get_dense_model
-from knowledge_retrieval.core import get_settings
-
 from qdrant_client.models import models
 
+from knowledge_retrieval.core import get_settings
 from knowledge_retrieval.observability import log
+from knowledge_retrieval.schemas.schemas import (
+    ChunkMetadata,
+    RetrievedChunk,
+    SearchRequest,
+    SearchResponse,
+)
+from knowledge_retrieval.search_models import (
+    get_dense_model,
+    get_reranker_model,
+    get_sparse_model,
+)
+from knowledge_retrieval.store import get_qdrant_client
+
 
 def sigmoid(logit: float) -> float:
     """Numerically stable sigmoid mapping (-inf, +inf) -> (0.0, 1.0)."""
@@ -211,11 +220,6 @@ class HybridRetrievalEngine:
                 "total": round((t_stage2 - t0) * 1000, 2),
             },
         )
-
-
-def get_hybrid_retrieval_engine():
-    return HybridRetrievalEngine()
-
 
 
 

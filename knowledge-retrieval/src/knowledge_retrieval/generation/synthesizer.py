@@ -1,18 +1,18 @@
 
 
 
-from contextlib import asynccontextmanager
 import os
+from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
-
-from langchain.agents import create_agent
-from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
-from langchain_groq import ChatGroq
 from dotenv import load_dotenv
+from fastapi import FastAPI
+from langchain.agents import create_agent
+from langchain_groq import ChatGroq
+from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 
 from knowledge_retrieval.generation.prompt_loader import render_prompt
 from knowledge_retrieval.generation.tools import search_documents
+
 load_dotenv()
 
 @asynccontextmanager

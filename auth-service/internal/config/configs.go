@@ -18,6 +18,8 @@ type Settings struct {
 	Port             string
 	SecretJwtKey     string
 	SecretRefreshKey string
+	JWTAccessPrivateKeyPath string
+	JWTAccessPublicKeyPath string
 }
 
 // read configurations from the config YAML file
