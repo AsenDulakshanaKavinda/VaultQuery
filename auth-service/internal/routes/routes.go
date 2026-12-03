@@ -1,0 +1,64 @@
+
+package routes
+
+import (
+	"database/sql"
+
+	"github.com/gin-gonic/gin"
+)
+
+func SetUpRouter(db *sql.DB) *gin.Engine {
+	r := gin.Default()
+
+	// Initialize handlers here
+	// authHandler := handlers.NewAuthHandler(db)
+
+	// =====================================
+	// Public Routes (No authentication)
+	// =====================================
+	publicRoutes := r.Group("/api/v1")
+	{
+		// Authentication
+		publicRoutes.POST("/auth/login", /* authHandler.Login */)
+		publicRoutes.POST("/auth/register", /* authHandler.Register */)
+
+		// Email verification
+		publicRoutes.POST("/auth/email/verify", /* authHandler.VerifyEmail */)
+		publicRoutes.POST("/auth/email/resend-verification", /* authHandler.ResendVerification */)
+
+		// Password management
+		publicRoutes.POST("/auth/password/forgot", /* authHandler.ForgotPassword */)
+		publicRoutes.POST("/auth/password/reset", /* authHandler.ResetPassword */)
+
+		// Token refresh
+		publicRoutes.POST("/auth/refresh", /* authHandler.RefreshToken */)
+
+		// Health check
+		publicRoutes.GET("/health", /* healthHandler.Health */)
+	}
+
+	// =====================================
+	// Protected Routes (JWT required)
+	// =====================================
+	protectedRoutes := r.Group("/api/v1")
+	// protectedRoutes.Use(middleware.AuthMiddleware())
+	{
+		// Authentication
+		protectedRoutes.POST("/auth/logout", /* authHandler.Logout */)
+		protectedRoutes.POST("/auth/logout-all", /* authHandler.LogoutAll */)
+
+		// Password management
+		protectedRoutes.PUT("/auth/password/change", /* authHandler.ChangePassword */)
+
+		// User management
+		protectedRoutes.GET("/users/me", /* userHandler.GetMe */)
+		protectedRoutes.PATCH("/users/me", /* userHandler.UpdateMe */)
+		protectedRoutes.DELETE("/users/me", /* userHandler.DeleteMe */)
+
+		// Session management
+		protectedRoutes.GET("/sessions", /* sessionHandler.ListSessions */)
+		protectedRoutes.DELETE("/sessions/:id", /* sessionHandler.RevokeSession */)
+	}
+
+	return r
+}
