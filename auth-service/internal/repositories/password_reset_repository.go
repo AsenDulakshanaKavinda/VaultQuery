@@ -1,7 +1,7 @@
 package repositories
 
 import (
-	"auth_service/internal/domain"
+	"auth_service/internal/models"
 	"database/sql"
 
 	"context"
@@ -16,7 +16,7 @@ func NewPasswordRestRepository(db *sql.DB) *PasswordRestRepository {
 	return &PasswordRestRepository{db: db}
 }
 
-func (r *PasswordRestRepository) Create(ctx context.Context, u *domain.User) error {
+func (r *PasswordRestRepository) Create(ctx context.Context, u *models.PasswordReset) error {
 	return nil
 }
 

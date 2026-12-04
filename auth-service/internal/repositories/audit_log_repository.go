@@ -1,7 +1,7 @@
 package repositories
 
 import (
-	"auth_service/internal/domain"
+	"auth_service/internal/models"
 	"context"
 	"database/sql"
 )
@@ -14,7 +14,7 @@ func NewAuditLogRepository(db *sql.DB) *AuditLogRepository {
 	return &AuditLogRepository{db: db}
 }
 
-func (r *AuditLogRepository) Create(ctx context.Context, u *domain.Audits) error {
+func (r *AuditLogRepository) Create(ctx context.Context, u *models.AuditLog) error {
 	return nil
 }
 

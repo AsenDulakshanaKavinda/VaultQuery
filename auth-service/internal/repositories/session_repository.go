@@ -1,7 +1,7 @@
 package repositories
 
 import (
-	"auth_service/internal/domain"
+	"auth_service/internal/models"
 	"database/sql"
 
 	"context"
@@ -16,19 +16,19 @@ func NewSessionRepository(db *sql.DB) *SessionRepository {
 }
 
 
-func (r *SessionRepository) Create(ctx context.Context, s *domain.Session) error {
+func (r *SessionRepository) Create(ctx context.Context, s *models.RefreshToken) error {
 	return nil
 }
 
-func (r *SessionRepository) FindByID(ctx context.Context, id string) (*domain.Session, error) {
+func (r *SessionRepository) FindByID(ctx context.Context, id string) (*models.RefreshToken, error) {
 	return nil, nil
 }
 
-func (r *SessionRepository) FindByRefreshTokenHash(ctx context.Context, hash string) (*domain.Session, error) {
+func (r *SessionRepository) FindByRefreshTokenHash(ctx context.Context, hash string) (*models.RefreshToken, error) {
 	return nil, nil
 }
 
-func (r *SessionRepository) FindAllByUserID(ctx context.Context, id string) ([]*domain.Session, error) {
+func (r *SessionRepository) FindAllByUserID(ctx context.Context, id string) ([]*models.RefreshToken, error) {
 	return nil, nil
 }
 
