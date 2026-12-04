@@ -121,6 +121,66 @@ func (h *AuthHandler) Register(c *gin.Context) {
 }
 
 func (h *AuthHandler) Login(c *gin.Context) {
+	var req requests.LoginRequest
+
+	// 1. bind and validate JSON
+	if err := c.ShouldBindJSON(&req); err != nil {
+		responses.Error(
+			c,
+			http.StatusBadRequest,
+			"Invalid login details",
+		)
+		return
+	}
+
+	// 2. normalize user input
+	req.Email = strings.ToLower(strings.TrimSpace(req.Email))
+
+	if len([]byte(req.Password)) > 72 {
+		responses.Error(
+			c,
+			http.StatusBadRequest,
+			"Password must not exceed 72 bytes",
+		)
+		return
+	}
+
+	// 3. validate password
+	user, err := h.userRepo.FindByEmail(c, req.Email)
+	if err != nil {
+		if errors.Is(err, exceptions.ErrUserNotFound) {
+			responses.Error(
+				c,
+				http.StatusNotFound,
+				"User not found",
+			)
+		}
+		responses.Error(
+			c,
+			http.StatusInternalServerError,
+			"Unable to complete login",
+		)
+		return
+	}
+
+	isValid := validators.CheckPasswordHash(req.Password, user.PasswordHash)
+	if !isValid {
+		responses.Error(
+			c,
+			http.StatusUnauthorized,
+			"Unable to login, check email and password",
+		)
+		return
+	}
+
+	responses.Success(
+		c,
+		http.StatusCreated,
+		"Login successful",
+		gin.H{
+			"user_id": user.ID,
+		},
+	)
 
 }
 func (h *AuthHandler) RefreshToken(c *gin.Context) {}

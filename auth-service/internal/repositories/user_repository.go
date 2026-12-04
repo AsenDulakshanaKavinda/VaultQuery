@@ -1,6 +1,7 @@
 package repositories
 
 import (
+	"auth_service/internal/exceptions"
 	"auth_service/internal/models"
 	"context"
 	"database/sql"
@@ -8,8 +9,6 @@ import (
 	"fmt"
 	"time"
 )
-
-var ErrUserNotFound = errors.New("user not found")
 
 type UserRepository struct {
 	db *sql.DB
@@ -98,7 +97,7 @@ func (r *UserRepository) FindByID(ctx context.Context, id string) (*models.User,
 
 	u, err := scanUser(r.db.QueryRowContext(ctx, query, id))
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil, fmt.Errorf("%w: no user with ID %s", ErrUserNotFound, id)
+		return nil, fmt.Errorf("%w: no user with ID %s", exceptions.ErrUserNotFound, id)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("failed to find user with given ID: %w", err)
@@ -112,7 +111,7 @@ func (r *UserRepository) FindByEmail(ctx context.Context, email string) (*models
 
 	u, err := scanUser(r.db.QueryRowContext(ctx, query, email))
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil, fmt.Errorf("%w: no user with email %s", ErrUserNotFound, email)
+		return nil, fmt.Errorf("%w: no user with email %s", exceptions.ErrUserNotFound, email)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("failed to find user with given email: %w", err)
@@ -170,7 +169,7 @@ func (r *UserRepository) Update(ctx context.Context, u *models.User) (*models.Us
 		u.UpdatedAt,
 	))
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil, fmt.Errorf("%w: no user with ID %s", ErrUserNotFound, u.ID)
+		return nil, fmt.Errorf("%w: no user with ID %s", exceptions.ErrUserNotFound, u.ID)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("failed to update user: %w", err)
@@ -197,7 +196,7 @@ func (r *UserRepository) UpdatePassword(ctx context.Context, id string, password
 		return fmt.Errorf("failed to check affected rows: %w", err)
 	}
 	if rows == 0 {
-		return fmt.Errorf("%w: no user with ID %s", ErrUserNotFound, id)
+		return fmt.Errorf("%w: no user with ID %s", exceptions.ErrUserNotFound, id)
 	}
 	return nil
 }
@@ -222,7 +221,7 @@ func (r *UserRepository) UpdateEmailVerified(ctx context.Context, id string) err
 		return fmt.Errorf("failed to check affected rows: %w", err)
 	}
 	if rows == 0 {
-		return fmt.Errorf("%w: no user with ID %s", ErrUserNotFound, id)
+		return fmt.Errorf("%w: no user with ID %s", exceptions.ErrUserNotFound, id)
 	}
 	return nil
 }
@@ -251,7 +250,7 @@ func (r *UserRepository) SetStatus(ctx context.Context, id string, status string
 		return fmt.Errorf("failed to check affected rows: %w", err)
 	}
 	if rows == 0 {
-		return fmt.Errorf("%w: no user with ID %s", ErrUserNotFound, id)
+		return fmt.Errorf("%w: no user with ID %s", exceptions.ErrUserNotFound, id)
 	}
 	return nil
 }
@@ -271,7 +270,7 @@ func (r *UserRepository) Delete(ctx context.Context, id string) error {
 		return fmt.Errorf("failed to check affected rows: %w", err)
 	}
 	if rows == 0 {
-		return fmt.Errorf("%w: no user with ID %s", ErrUserNotFound, id)
+		return fmt.Errorf("%w: no user with ID %s", exceptions.ErrUserNotFound, id)
 	}
 	return nil
 }
