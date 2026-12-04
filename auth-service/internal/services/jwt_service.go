@@ -33,3 +33,20 @@ func loadPublicKey(path string) (*rsa.PublicKey, error) {
 	}	
 	return key, nil
 }
+
+// 
+func GenerateToken() () {}
+
+//
+func ValidateToken() () {}
+
+// 
+func getRefreshSecret() {}
+
+// 
+func GenerateRefreshToken() () {}
+
+// 
+func ValidateRefreshToken() () {}
+
+
