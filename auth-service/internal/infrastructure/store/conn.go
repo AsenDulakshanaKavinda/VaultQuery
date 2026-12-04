@@ -1,10 +1,12 @@
-package database
+package store
 
 import (
 	"database/sql"
 	"fmt"
 	"sync"
 	"time"
+
+	_ "github.com/lib/pq"
 )
 
 var (

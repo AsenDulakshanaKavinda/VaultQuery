@@ -1,12 +1,12 @@
 package config
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"strconv"
 
+	"github.com/goccy/go-yaml"
 	"github.com/lpernett/godotenv"
 )
 
@@ -18,6 +18,7 @@ type Config struct {
 // Settings represents the structure of the environment variables.
 type Settings struct {
 	Port int
+	ConnStr string
 }
 
 // LoadConfig reads the configuration from a yaml file and unmarshals it into a Config struct.
@@ -31,7 +32,7 @@ func LoadConfig(filepath string) (*Config, error) {
 	}
 
 	var cfg Config
-	if err := json.Unmarshal(configFileInsight, &cfg); err != nil {
+	if err := yaml.Unmarshal(configFileInsight, &cfg); err != nil {
 		return nil, fmt.Errorf("error parsing config file: %w", err)
 	}
 	return &cfg, nil
@@ -47,13 +48,15 @@ func LoadSettings() (*Settings, error) {
 		return nil, fmt.Errorf("error loading .env file: %w", err)
 	}
 
-	port, err := strconv.Atoi(getEnvOrDefault("PORT", "8080"))
+	port, err := strconv.Atoi(getEnvOrDefault("PORT", "8070"))
 	if err != nil {
 		return nil, fmt.Errorf("invalid PORT value: %w", err)
 	}
 
+
 	settings := &Settings{
 		Port: port,
+		ConnStr: getEnvOrDefault("DATABASE_URL", "postgres://postgres:postgrespassword@localhost:5432/vtl_pipeline?sslmode=disable"),
 	}
 
 	return settings, nil
