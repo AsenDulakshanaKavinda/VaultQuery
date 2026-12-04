@@ -11,3 +11,11 @@ type AuthService interface {
     Logout(ctx context.Context, userID, refreshToken string) error
     LogoutAll(ctx context.Context, userID string) error
 }
+
+type AuthServiceImpl struct {
+    authService AuthService
+}
+
+func NewAuthServiceImpl(repo AuthService) AuthServiceImpl {
+    return &AuthService
+}
