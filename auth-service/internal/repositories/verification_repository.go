@@ -21,6 +21,8 @@ func NewVerificationRepository(db *sql.DB) *VerificationRepository {
 
 const verificationColumns = `token_hash, user_id, expires_at, used_at, created_at`
 
+// scanEmailVerificationColumn scans a single row into an EmailVerification struct.
+// It returns an error if scanning fails.
 func scanEmailVerificationColumn(row interface{ Scan(dest ...any) error }) (*models.EmailVerification, error) {
 	v := &models.EmailVerification{}
 	err := row.Scan(
@@ -36,6 +38,7 @@ func scanEmailVerificationColumn(row interface{ Scan(dest ...any) error }) (*mod
 	return v, nil
 }
 
+// Create inserts a new email verification record into the database.
 func (r *VerificationRepository) Create(ctx context.Context, v *models.EmailVerification) error {
 	if v.CreatedAt.IsZero() {
 		v.CreatedAt = time.Now().UTC()
@@ -62,6 +65,8 @@ func (r *VerificationRepository) Create(ctx context.Context, v *models.EmailVeri
 	return nil
 }
 
+// FindByTokenHash retrieves an email verification record by its token hash.
+// It returns an error if the record is not found or if the query fails.
 func (r *VerificationRepository) FindByTokenHash(ctx context.Context, hash string) (*models.EmailVerification, error) {
 	query := fmt.Sprintf(`SELECT %s FROM email_verifications WHERE token_hash = $1`, verificationColumns)
 
@@ -75,6 +80,8 @@ func (r *VerificationRepository) FindByTokenHash(ctx context.Context, hash strin
 	return v, nil
 }
 
+// MarkedAsUsed marks an email verification record as used by setting the used_at timestamp.
+// It returns an error if the record is not found or if the update fails.
 func (r *VerificationRepository) MarkedAsUsed(ctx context.Context, id string) error {
 	now := time.Now().UTC()
 	query := `
@@ -98,6 +105,8 @@ func (r *VerificationRepository) MarkedAsUsed(ctx context.Context, id string) er
 	return nil
 }
 
+// DeleteByUserID deletes all email verification records associated with a given user ID.
+// It returns an error if no records are found or if the deletion fails.
 func (r *VerificationRepository) DeleteByUserID(ctx context.Context, id string) error {
 	query := `DELETE FROM email_verifications WHERE user_id = $1`
 
@@ -116,6 +125,8 @@ func (r *VerificationRepository) DeleteByUserID(ctx context.Context, id string) 
 	return nil
 }
 
+// DeleteExpired removes all email verification records that have expired.
+// It returns an error if the deletion fails.
 func (r *VerificationRepository) DeleteExpired(ctx context.Context) error {
 	query := `DELETE FROM email_verifications WHERE expires_at <= $1`
 
