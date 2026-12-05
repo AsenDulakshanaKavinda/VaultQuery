@@ -403,8 +403,128 @@ func (h *AuthHandler) RefreshToken(c *gin.Context) {
 	)
 }
 
-func (h *AuthHandler) Logout(c *gin.Context)    {}
-func (h *AuthHandler) LogoutAll(c *gin.Context) {}
+func (h *AuthHandler) Logout(c *gin.Context) {
+	ctx := c.Request.Context()
+
+	var req requests.LogoutRequest
+
+	// 1. bind request
+	if err := c.ShouldBindJSON(&req); err != nil {
+		responses.Error(
+			c,
+			http.StatusBadRequest,
+			"Refresh token is required",
+		)
+		return
+	}
+
+	// 2. Validate refresh JWT
+	claims, err := validators.ValidateRefreshToken(
+		req.RefreshToken,
+		h.issuer,
+	)
+	if err != nil {
+		responses.Error(
+			c,
+			http.StatusUnauthorized,
+			"Invalid refresh token",
+		)
+		return
+	}
+
+	// 3. Find session
+	session, err := h.sessionRepo.FindByID(
+		ctx,
+		claims.ID,
+	)
+	if err != nil {
+		responses.Error(
+			c,
+			http.StatusUnauthorized,
+			"Invalid refresh token",
+		)
+		return
+	}
+
+	// 4. Verify token hash
+	if !validators.VerifyRefreshTokenHash(
+		req.RefreshToken,
+		session.TokenHash,
+	) {
+		responses.Error(
+			c,
+			http.StatusUnauthorized,
+			"Invalid refresh token",
+		)
+		return
+	}
+
+	// 5. verify session owernship
+	if claims.Subject != session.UserID.String() {
+		responses.Error(
+			c,
+			http.StatusUnauthorized,
+			"Invalid refresh token",
+		)
+		return
+	}
+
+	// 6. Revoke session
+	err = h.sessionRepo.Revoke(
+		ctx,
+		session.ID.String(),
+	)
+	if err != nil {
+		responses.Error(
+			c,
+			http.StatusInternalServerError,
+			"Failed to logout",
+		)
+		return
+	}
+
+	// 7. Return response
+	responses.Success(
+		c,
+		http.StatusOK,
+		"Successfully logged out",
+		nil,
+	)
+}
+
+func (h *AuthHandler) LogoutAll(c *gin.Context) {
+	// Get authenticated user ID from your access-token middleware.
+	userID := c.GetString("user_id")
+
+	if userID == "" {
+		responses.Error(
+			c,
+			http.StatusUnauthorized,
+			"Unauthorized",
+		)
+		return
+	}
+
+	err := h.sessionRepo.RevokeAllByUserID(
+		c.Request.Context(),
+		userID,
+	)
+	if err != nil {
+		responses.Error(
+			c,
+			http.StatusInternalServerError,
+			"Failed to logout from all devices",
+		)
+		return
+	}
+
+	responses.Success(
+		c,
+		http.StatusOK,
+		"Successfully logged out from all devices",
+		nil,
+	)
+}
 
 func (h *AuthHandler) VerifyEmail(c *gin.Context)             {}
 func (h *AuthHandler) ResendVerificationEmail(c *gin.Context) {}

@@ -16,3 +16,7 @@ type RefreshTokenResponse struct {
 	RefreshToken string
 	ExpiresIn    int
 }
+
+type LogoutRequest struct {
+	RefreshToken string `json:"refresh_token" binding:"required"`
+}
