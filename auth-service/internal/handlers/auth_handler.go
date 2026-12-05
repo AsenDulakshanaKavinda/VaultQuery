@@ -6,8 +6,10 @@ import (
 	"auth_service/internal/repositories"
 	"auth_service/internal/requests"
 	"auth_service/internal/responses"
+	"crypto/rsa"
 	"errors"
 	"strings"
+	"time"
 
 	"auth_service/internal/validators"
 	"net/http"
@@ -18,7 +20,11 @@ import (
 )
 
 type AuthHandler struct {
-	userRepo *repositories.UserRepository
+	userRepo      *repositories.UserRepository
+	privateKey    *rsa.PrivateKey
+	issuer        string
+	accessExpiry  time.Duration
+	refreshExpiry time.Duration
 }
 
 func NewAuthHandler(userRepo *repositories.UserRepository) *AuthHandler {
@@ -55,7 +61,7 @@ func (h *AuthHandler) Register(c *gin.Context) {
 	if len([]byte(req.Password)) > 72 {
 		responses.Error(
 			c,
-			http.StatusBadRequest,
+			http.StatusBadRequest,user
 			"Password must not exceed 72 bytes",
 		)
 		return
@@ -136,24 +142,16 @@ func (h *AuthHandler) Login(c *gin.Context) {
 	// 2. normalize user input
 	req.Email = strings.ToLower(strings.TrimSpace(req.Email))
 
-	if len([]byte(req.Password)) > 72 {
-		responses.Error(
-			c,
-			http.StatusBadRequest,
-			"Password must not exceed 72 bytes",
-		)
-		return
-	}
-
-	// 3. validate password
+	// 3. find user by email
 	user, err := h.userRepo.FindByEmail(c, req.Email)
 	if err != nil {
 		if errors.Is(err, exceptions.ErrUserNotFound) {
 			responses.Error(
 				c,
-				http.StatusNotFound,
-				"User not found",
+				http.StatusUnauthorized,
+				"Invalid email or password",
 			)
+			return
 		}
 		responses.Error(
 			c,
@@ -163,14 +161,58 @@ func (h *AuthHandler) Login(c *gin.Context) {
 		return
 	}
 
+	// 4. validate password
 	isValid := validators.CheckPasswordHash(req.Password, user.PasswordHash)
 	if !isValid {
 		responses.Error(
 			c,
 			http.StatusUnauthorized,
-			"Unable to login, check email and password",
+			"Invalid email or password",
 		)
 		return
+	}
+
+	// 5. check account status
+	if user.Status != "active" {
+		responses.Error(
+			c,
+			http.StatusForbidden,
+			"Your account is not active",
+		)
+		return
+	}
+
+	// 6. generate access token
+	accessToken, err := validators.GenerateToken(
+		user.ID.String(),
+		user.Role,
+		user.Groups,
+		h.privateKey,
+		h.issuer,
+		h.accessExpiry,
+	)
+	if err != nil {
+		responses.Error(
+			c,
+			http.StatusInternalServerError,
+			"Unable to complete login",
+		)
+		return
+	}
+
+	// 7. generate refrsh token
+	refreshToken, err := validators.GenerateRefreshToken(
+		user.ID.String(),
+		h.issuer,
+		h.refreshExpiry,
+	)
+	if err != nil {
+		responses.Error(
+            c,
+            http.StatusInternalServerError,
+            "Unable to complete login",
+        )
+        return
 	}
 
 	responses.Success(
@@ -178,11 +220,22 @@ func (h *AuthHandler) Login(c *gin.Context) {
 		http.StatusCreated,
 		"Login successful",
 		gin.H{
-			"user_id": user.ID,
+			"user": gin.H{
+                "id":    user.ID,
+                "name":  user.Name,
+                "email": user.Email,
+                "role":  user.Role,
+            },
+            "tokens": gin.H{
+                "access_token":  accessToken,
+                "refresh_token": refreshToken,
+                "token_type":    "Bearer",
+                "expires_in":    int(h.accessExpiry.Seconds()),
+            },
 		},
 	)
-
 }
+
 func (h *AuthHandler) RefreshToken(c *gin.Context) {}
 func (h *AuthHandler) Logout(c *gin.Context)       {}
 func (h *AuthHandler) LogoutAll(c *gin.Context)    {}
