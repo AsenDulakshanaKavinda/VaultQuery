@@ -21,15 +21,20 @@ import (
 
 type AuthHandler struct {
 	userRepo      *repositories.UserRepository
+	sessionRepo   *repositories.SessionRepository
 	privateKey    *rsa.PrivateKey
 	issuer        string
 	accessExpiry  time.Duration
 	refreshExpiry time.Duration
 }
 
-func NewAuthHandler(userRepo *repositories.UserRepository) *AuthHandler {
+func NewAuthHandler(
+	userRepo *repositories.UserRepository,
+	sessionRepo *repositories.SessionRepository,
+) *AuthHandler {
 	return &AuthHandler{
-		userRepo: userRepo,
+		userRepo:    userRepo,
+		sessionRepo: sessionRepo,
 	}
 }
 
@@ -61,7 +66,7 @@ func (h *AuthHandler) Register(c *gin.Context) {
 	if len([]byte(req.Password)) > 72 {
 		responses.Error(
 			c,
-			http.StatusBadRequest,user
+			http.StatusBadRequest,
 			"Password must not exceed 72 bytes",
 		)
 		return
@@ -208,11 +213,11 @@ func (h *AuthHandler) Login(c *gin.Context) {
 	)
 	if err != nil {
 		responses.Error(
-            c,
-            http.StatusInternalServerError,
-            "Unable to complete login",
-        )
-        return
+			c,
+			http.StatusInternalServerError,
+			"Unable to complete login",
+		)
+		return
 	}
 
 	responses.Success(
@@ -221,24 +226,185 @@ func (h *AuthHandler) Login(c *gin.Context) {
 		"Login successful",
 		gin.H{
 			"user": gin.H{
-                "id":    user.ID,
-                "name":  user.Name,
-                "email": user.Email,
-                "role":  user.Role,
-            },
-            "tokens": gin.H{
-                "access_token":  accessToken,
-                "refresh_token": refreshToken,
-                "token_type":    "Bearer",
-                "expires_in":    int(h.accessExpiry.Seconds()),
-            },
+				"id":    user.ID,
+				"name":  user.Name,
+				"email": user.Email,
+				"role":  user.Role,
+			},
+			"tokens": gin.H{
+				"access_token":  accessToken,
+				"refresh_token": refreshToken,
+				"token_type":    "Bearer",
+				"expires_in":    int(h.accessExpiry.Seconds()),
+			},
 		},
 	)
 }
 
-func (h *AuthHandler) RefreshToken(c *gin.Context) {}
-func (h *AuthHandler) Logout(c *gin.Context)       {}
-func (h *AuthHandler) LogoutAll(c *gin.Context)    {}
+func (h *AuthHandler) RefreshToken(c *gin.Context) {
+	ctx := c.Request.Context()
+	var req requests.RefreshTokenResponse
+
+	// 1. bind json
+	if err := c.ShouldBindJSON(&req); err != nil {
+		responses.Error(
+			c,
+			http.StatusBadRequest,
+			"Refresh token is required",
+		)
+		return
+	}
+
+	// 2.validate refresh token
+	claims, err := validators.ValidateRefreshToken(
+		req.RefreshToken,
+		h.issuer,
+	)
+	if err != nil {
+		responses.Error(
+			c,
+			http.StatusUnauthorized,
+			"Invalid or expired refresh token",
+		)
+		return
+	}
+
+	// 3. find refresh token session
+	session, err := h.sessionRepo.FindByID(
+		ctx,
+		claims.ID,
+	)
+	if err != nil {
+		responses.Error(
+			c,
+			http.StatusUnauthorized,
+			"Invalid refresh token",
+		)
+		return
+	}
+
+	// 4. verify refresh token hash
+	if !validators.VerifyRefreshTokenHash(
+		req.RefreshToken,
+		session.TokenHash,
+	) {
+		responses.Error(
+			c,
+			http.StatusUnauthorized,
+			"Invalid refresh token",
+		)
+		return
+	}
+
+	// 5. check session status
+	if session.RevokedAt != nil || time.Now().After(session.ExpiresAt) {
+		responses.Error(
+			c,
+			http.StatusUnauthorized,
+			"Refresh token has expired or been revoked",
+		)
+		return
+	}
+
+	// 6. find userRepo
+	user, err := h.userRepo.FindByID(
+		c.Request.Context(),
+		session.UserID.String(),
+	)
+	if err != nil {
+		responses.Error(
+			c,
+			http.StatusUnauthorized,
+			"Invalid refresh token",
+		)
+		return
+	}
+
+	// 7. check account status
+	if user.Status != "active" {
+		responses.Error(
+			c,
+			http.StatusForbidden,
+			"Account is not active",
+		)
+		return
+	}
+
+	// 8. generate new session id
+	newSessionID := uuid.New()
+
+	// 9. Generate new refresh token
+	newRefreshToken, err := validators.GenerateRefreshToken(
+		session.ID.String(),
+		h.issuer,
+		h.accessExpiry,
+	)
+
+	// 10. Hash new refresh token
+	newTokenHash := validators.HashRefreshToken(
+		newRefreshToken,
+	)
+
+	// 11. update session
+	newSession := &models.RefreshToken{
+		ID:        newSessionID,
+		UserID:    session.UserID,
+		FamilyID:  session.FamilyID, // Important!
+		TokenHash: newTokenHash,
+		ExpiresAt: time.Now().UTC().Add(h.refreshExpiry),
+		UserAgent: session.UserAgent,
+		IPAddress: session.IPAddress,
+	}
+
+	// 12. automatically rotate old session
+	err = h.sessionRepo.Rotate(
+		ctx,
+		session.ID.String(),
+		newSession,
+	)
+	if err != nil {
+		responses.Error(
+			c,
+			http.StatusUnauthorized,
+			"Refresh token rotation failed",
+		)
+		return
+	}
+
+	accessToken, err := validators.GenerateToken(
+		user.ID.String(),
+		user.Role,
+		user.Groups,
+		h.privateKey,
+		h.issuer,
+		h.accessExpiry,
+	)
+	if err != nil {
+		// Rotation has already committed.
+		// Do not attempt to reuse the old refresh token.
+		responses.Error(
+			c,
+			http.StatusInternalServerError,
+			"Session refreshed, but access token generation failed",
+		)
+		return
+	}
+
+	// 14. Return new tokens
+	responses.Success(
+		c,
+		http.StatusOK,
+		"Successfully refreshed",
+		gin.H{
+			"access_token":  accessToken,
+			"refresh_token": newRefreshToken,
+			"token_type":    "Bearer",
+		},
+	)
+}
+
+func (h *AuthHandler) Logout(c *gin.Context)    {}
+func (h *AuthHandler) LogoutAll(c *gin.Context) {}
 
 func (h *AuthHandler) VerifyEmail(c *gin.Context)             {}
 func (h *AuthHandler) ResendVerificationEmail(c *gin.Context) {}

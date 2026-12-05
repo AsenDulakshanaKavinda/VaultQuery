@@ -2,6 +2,8 @@ package validators
 
 import (
 	"crypto/rsa"
+	"crypto/sha256"
+	"crypto/subtle"
 	"errors"
 	"fmt"
 	"os"
@@ -210,4 +212,22 @@ func ValidateRefreshToken(
 	}
 
 	return claims, nil
+}
+
+func HashRefreshToken(token string) []byte {
+	hash := sha256.Sum256([]byte(token))
+	return hash[:]
+}
+
+func VerifyRefreshTokenHash(token string, storedHash []byte) bool {
+	incomingHash := HashRefreshToken(token)
+
+	if len(incomingHash) != len(storedHash) {
+		return false
+	}
+
+	return subtle.ConstantTimeCompare(
+		incomingHash,
+		storedHash,
+	) == 1
 }

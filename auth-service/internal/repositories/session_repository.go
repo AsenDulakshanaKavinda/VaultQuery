@@ -227,6 +227,102 @@ func (r *SessionRepository) RevokeAllByUserID(ctx context.Context, id string) er
 	return nil
 }
 
+// Rotate atomically revokes an old refresh token session and inserts a new refresh token session.
+// If either operation fails, the entire transaction is rolled back.
+func (r *SessionRepository) Rotate(
+	ctx context.Context,
+	oldSessionID string,
+	newSession *models.RefreshToken,
+) error {
+
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("failed to begin session rotation transaction: %w", err)
+	}
+
+	// Rollback is safe even if the transaction has already committed.
+	defer tx.Rollback()
+
+	// 1. Revoke the old session.
+	now := time.Now().UTC()
+
+	revokeQuery := `
+        UPDATE refresh_tokens
+        SET revoked_at = $2
+        WHERE id = $1
+          AND revoked_at IS NULL
+          AND expires_at > $2
+    `
+
+	result, err := tx.ExecContext(
+		ctx,
+		revokeQuery,
+		oldSessionID,
+		now,
+	)
+	if err != nil {
+		return fmt.Errorf("failed to revoke old session: %w", err)
+	}
+
+	rowsAffected, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("failed to check revoked session: %w", err)
+	}
+
+	if rowsAffected == 0 {
+		return fmt.Errorf(
+			"%w: old session is missing, expired, or already revoked",
+			ErrSessionNotFound,
+		)
+	}
+
+	// 2. Set creation timestamp if missing.
+	if newSession.CreatedAt.IsZero() {
+		newSession.CreatedAt = now
+	}
+
+	// 3. Insert the new session.
+	insertQuery := `
+        INSERT INTO refresh_tokens (
+            id,
+            user_id,
+            family_id,
+            token_hash,
+            expires_at,
+            revoked_at,
+            user_agent,
+            ip_address,
+            created_at
+        )
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+    `
+
+	_, err = tx.ExecContext(
+		ctx,
+		insertQuery,
+		newSession.ID,
+		newSession.UserID,
+		newSession.FamilyID,
+		newSession.TokenHash,
+		newSession.ExpiresAt,
+		newSession.RevokedAt,
+		newSession.UserAgent,
+		ipToString(newSession.IPAddress),
+		newSession.CreatedAt,
+	)
+
+	if err != nil {
+		return fmt.Errorf("failed to insert new session: %w", err)
+	}
+
+	// 4. Commit both operations.
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("failed to commit session rotation: %w", err)
+	}
+
+	return nil
+}
+
 // DeleteExpired removes all refresh token sessions that have expired.
 // It returns an error if the deletion fails.
 func (r *SessionRepository) DeleteExpired(ctx context.Context) error {
