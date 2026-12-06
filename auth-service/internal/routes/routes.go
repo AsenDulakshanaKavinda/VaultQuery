@@ -4,12 +4,29 @@ import (
 	"auth_service/internal/handlers"
 	"auth_service/internal/repositories"
 	"database/sql"
+	"log"
 
 	"github.com/gin-gonic/gin"
 )
 
+func PrintRoutes(r *gin.Engine) {
+    log.Println("========== REGISTERED ROUTES ==========")
+
+    for _, route := range r.Routes() {
+        log.Printf("%-7s %-40s %s",
+            route.Method,
+            route.Path,
+            route.Handler,
+        )
+    }
+
+    log.Println("=======================================")
+}
+
+
 func SetUpRouter(db *sql.DB) *gin.Engine {
 	r := gin.Default()
+	
 
 	// Initialize repositories
 	userRepo := repositories.NewUserRepository(db)
@@ -21,6 +38,9 @@ func SetUpRouter(db *sql.DB) *gin.Engine {
 	)
 	userHandler := handlers.NewUserHandler(
 		userRepo,
+	)
+	healthHandler := handlers.NewHealthHandler(
+		db,
 	)
 
 	// =====================================
@@ -44,7 +64,7 @@ func SetUpRouter(db *sql.DB) *gin.Engine {
 		publicRoutes.POST("/auth/refresh", authHandler.Register)
 
 		// Health check
-		publicRoutes.GET("/health" /* healthHandler.Health */)
+		publicRoutes.GET("/health", healthHandler.Health)
 	}
 
 	// =====================================
@@ -58,7 +78,7 @@ func SetUpRouter(db *sql.DB) *gin.Engine {
 		protectedRoutes.POST("/auth/logout-all", authHandler.LogoutAll)
 
 		// Password management
-		protectedRoutes.PUT("/auth/password/change" /* authHandler.ChangePassword */)
+		protectedRoutes.PUT("/auth/password/change", authHandler.ChangePassword)
 
 		// User management
 		protectedRoutes.GET("/users/me", userHandler.GetMe)
@@ -70,5 +90,6 @@ func SetUpRouter(db *sql.DB) *gin.Engine {
 		protectedRoutes.DELETE("/sessions/:id" /* sessionHandler.RevokeSession */)
 	}
 
+	PrintRoutes(r)
 	return r
 }

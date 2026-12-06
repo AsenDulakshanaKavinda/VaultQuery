@@ -205,7 +205,7 @@ func (h *AuthHandler) Login(c *gin.Context) {
 		return
 	}
 
-	// 7. generate refrsh token
+	// 7. generate refresh token
 	refreshToken, err := validators.GenerateRefreshToken(
 		user.ID.String(),
 		h.issuer,
@@ -459,7 +459,7 @@ func (h *AuthHandler) Logout(c *gin.Context) {
 		return
 	}
 
-	// 5. verify session owernship
+	// 5. verify session ownership
 	if claims.Subject != session.UserID.String() {
 		responses.Error(
 			c,
