@@ -20,3 +20,21 @@ type RefreshTokenResponse struct {
 type LogoutRequest struct {
 	RefreshToken string `json:"refresh_token" binding:"required"`
 }
+
+package requests
+
+type ForgotPasswordRequest struct {
+    Email string `json:"email" binding:"required,email"`
+}
+
+type ResetPasswordRequest struct {
+    Token           string `json:"token" binding:"required"`
+    NewPassword     string `json:"new_password" binding:"required,min=8"`
+    ConfirmPassword string `json:"confirm_password" binding:"required,eqfield=NewPassword"`
+}
+
+type ChangePasswordRequest struct {
+    CurrentPassword string `json:"current_password" binding:"required"`
+    NewPassword     string `json:"new_password" binding:"required,min=8"`
+    ConfirmPassword string `json:"confirm_password" binding:"required,eqfield=NewPassword"`
+}

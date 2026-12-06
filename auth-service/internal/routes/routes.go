@@ -1,7 +1,8 @@
-
 package routes
 
 import (
+	"auth_service/internal/handlers"
+	"auth_service/internal/repositories"
 	"database/sql"
 
 	"github.com/gin-gonic/gin"
@@ -10,8 +11,17 @@ import (
 func SetUpRouter(db *sql.DB) *gin.Engine {
 	r := gin.Default()
 
+	// Initialize repositories
+	userRepo := repositories.NewUserRepository(db)
+	sessionRepo := repositories.NewSessionRepository(db)
+
 	// Initialize handlers here
-	// authHandler := handlers.NewAuthHandler(db)
+	authHandler := handlers.NewAuthHandler(
+		userRepo, sessionRepo,
+	)
+	userHandler := handlers.NewUserHandler(
+		userRepo,
+	)
 
 	// =====================================
 	// Public Routes (No authentication)
@@ -19,22 +29,22 @@ func SetUpRouter(db *sql.DB) *gin.Engine {
 	publicRoutes := r.Group("/api/v1")
 	{
 		// Authentication
-		publicRoutes.POST("/auth/login", /* authHandler.Login */)
-		publicRoutes.POST("/auth/register", /* authHandler.Register */)
+		publicRoutes.POST("/auth/login", authHandler.Login)
+		publicRoutes.POST("/auth/register", authHandler.Register)
 
 		// Email verification
-		publicRoutes.POST("/auth/email/verify", /* authHandler.VerifyEmail */)
-		publicRoutes.POST("/auth/email/resend-verification", /* authHandler.ResendVerification */)
+		publicRoutes.POST("/auth/email/verify" /* authHandler.VerifyEmail */)
+		publicRoutes.POST("/auth/email/resend-verification" /* authHandler.ResendVerification */)
 
 		// Password management
-		publicRoutes.POST("/auth/password/forgot", /* authHandler.ForgotPassword */)
-		publicRoutes.POST("/auth/password/reset", /* authHandler.ResetPassword */)
+		publicRoutes.POST("/auth/password/forgot" /* authHandler.ForgotPassword */)
+		publicRoutes.POST("/auth/password/reset" /* authHandler.ResetPassword */)
 
 		// Token refresh
-		publicRoutes.POST("/auth/refresh", /* authHandler.RefreshToken */)
+		publicRoutes.POST("/auth/refresh", authHandler.Register)
 
 		// Health check
-		publicRoutes.GET("/health", /* healthHandler.Health */)
+		publicRoutes.GET("/health" /* healthHandler.Health */)
 	}
 
 	// =====================================
@@ -44,20 +54,20 @@ func SetUpRouter(db *sql.DB) *gin.Engine {
 	// protectedRoutes.Use(middleware.AuthMiddleware())
 	{
 		// Authentication
-		protectedRoutes.POST("/auth/logout", /* authHandler.Logout */)
-		protectedRoutes.POST("/auth/logout-all", /* authHandler.LogoutAll */)
+		protectedRoutes.POST("/auth/logout", authHandler.Logout)
+		protectedRoutes.POST("/auth/logout-all", authHandler.LogoutAll)
 
 		// Password management
-		protectedRoutes.PUT("/auth/password/change", /* authHandler.ChangePassword */)
+		protectedRoutes.PUT("/auth/password/change" /* authHandler.ChangePassword */)
 
 		// User management
-		protectedRoutes.GET("/users/me", /* userHandler.GetMe */)
-		protectedRoutes.PATCH("/users/me", /* userHandler.UpdateMe */)
-		protectedRoutes.DELETE("/users/me", /* userHandler.DeleteMe */)
+		protectedRoutes.GET("/users/me", userHandler.GetMe)
+		protectedRoutes.PATCH("/users/me", userHandler.UpdateMe)
+		protectedRoutes.DELETE("/users/me", userHandler.DeleteMe)
 
 		// Session management
-		protectedRoutes.GET("/sessions", /* sessionHandler.ListSessions */)
-		protectedRoutes.DELETE("/sessions/:id", /* sessionHandler.RevokeSession */)
+		protectedRoutes.GET("/sessions" /* sessionHandler.ListSessions */)
+		protectedRoutes.DELETE("/sessions/:id" /* sessionHandler.RevokeSession */)
 	}
 
 	return r

@@ -255,6 +255,44 @@ func (r *UserRepository) SetStatus(ctx context.Context, id string, status string
 	return nil
 }
 
+func (r *UserRepository) ListUsers(ctx context.Context, limit int, offset int) ([]*models.User, error) {
+
+	query := fmt.Sprintf(`
+        SELECT %s
+        FROM users
+        ORDER BY created_at DESC
+        LIMIT $1 OFFSET $2
+    `, userColumns)
+
+	rows, err := r.db.QueryContext(
+		ctx,
+		query,
+		limit,
+		offset,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list users: %w", err)
+	}
+	defer rows.Close()
+
+	users := make([]*models.User, 0)
+
+	for rows.Next() {
+		user, err := scanUser(rows)
+		if err != nil {
+			return nil, fmt.Errorf("failed to scan user: %w", err)
+		}
+
+		users = append(users, user)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("error iterating users: %w", err)
+	}
+
+	return users, nil
+}
+
 // Delete removes a user from the database by their ID.
 // It returns an error if the user is not found or if the deletion fails.
 func (r *UserRepository) Delete(ctx context.Context, id string) error {

@@ -529,6 +529,113 @@ func (h *AuthHandler) LogoutAll(c *gin.Context) {
 func (h *AuthHandler) VerifyEmail(c *gin.Context)             {}
 func (h *AuthHandler) ResendVerificationEmail(c *gin.Context) {}
 
-func (h *AuthHandler) ForgotPassword(c *gin.Context) {}
-func (h *AuthHandler) ResetPassword(c *gin.Context)  {}
-func (h *AuthHandler) ChangePassword(c *gin.Context) {}
+func (h *AuthHandler) ForgotPassword(c *gin.Context) {
+	var req requests.ForgotPasswordRequest
+
+	if err := c.ShouldBindJSON(&req); err != nil {
+		responses.Error(c, http.StatusBadRequest, "Invalid request")
+		return
+	}
+
+	// 1. Find user by email.
+	// 2. Generate reset token.
+	// 3. Hash token.
+	// 4. Save token hash and expiry in database.
+	// 5. Send reset link through email.
+
+	responses.Success(
+		c,
+		http.StatusOK,
+		"If the account exists, a password reset link will be sent.",
+		nil,
+	)
+}
+func (h *AuthHandler) ResetPassword(c *gin.Context) {
+	var req requests.ResetPasswordRequest
+
+	if err := c.ShouldBindJSON(&req); err != nil {
+		responses.Error(c, http.StatusBadRequest, "Invalid request")
+		return
+	}
+
+	// 1. Hash the reset token.
+	// 2. Find the token record.
+	// 3. Validate expiry and usage.
+	// 4. Hash the new password using bcrypt.
+	// 5. Update user's password.
+	// 6. Mark reset token as used.
+	// 7. Revoke all user's refresh sessions.
+
+	responses.Success(
+		c,
+		http.StatusOK,
+		"Password has been reset successfully",
+		nil,
+	)
+}
+func (h *AuthHandler) ChangePassword(c *gin.Context) {
+	var req requests.ChangePasswordRequest
+	ctx := c.Request.Context()
+
+	if err := c.ShouldBindJSON(&req); err != nil {
+		responses.Error(c, http.StatusBadRequest, "Invalid request")
+		return
+	}
+
+	userID := c.GetString("user_id")
+
+	if userID == "" {
+		responses.Error(c, http.StatusUnauthorized, "Unauthorized")
+		return
+	}
+
+	// 1. Find user by ID.
+	user, err := h.userRepo.FindByID(ctx, userID)
+	if err != nil {
+		responses.Error(c, http.StatusUnauthorized, "Unauthorized")
+		return
+	}
+
+	// 2. Compare current password with stored hash.
+	valid := validators.CheckPasswordHash(req.CurrentPassword, user.PasswordHash)
+	if !valid {
+		responses.Error(
+			c,
+			http.StatusUnauthorized,
+			"current password is invalid",
+		)
+		return
+	}
+
+	// 3. Hash new password.
+	newHashedPassword, err := validators.HashPassword(req.NewPassword)
+	if err != nil {
+		responses.Error(
+			c,
+			http.StatusUnauthorized,
+			"unable to process the new password",
+		)
+		return
+	}
+
+	// 4. Update password in database.
+	err = h.userRepo.UpdatePassword(ctx, user.ID.String(), newHashedPassword)
+	if err != nil {
+		responses.Error(
+			c,
+			http.StatusInternalServerError,
+			"Unable to change the password",
+		)
+		return
+	}
+
+	// 5. Revoke refresh-token sessions.
+
+	// 6. send success responses
+	responses.Success(
+		c,
+		http.StatusOK,
+		"Password changed successfully",
+		nil,
+	)
+}
