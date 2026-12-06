@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 var ErrVerificationNotFound = errors.New("verification record not found")
@@ -39,29 +41,97 @@ func scanEmailVerificationColumn(row interface{ Scan(dest ...any) error }) (*mod
 }
 
 // Create inserts a new email verification record into the database.
-func (r *VerificationRepository) Create(ctx context.Context, v *models.EmailVerification) error {
-	if v.CreatedAt.IsZero() {
-		v.CreatedAt = time.Now().UTC()
-	}
-
-	query := `
-		INSERT INTO email_verifications (token_hash, user_id, expires_at, used_at, created_at)
-		VALUES ($1, $2, $3, $4, $5)
-		RETURNING created_at
-	`
-
-	err := r.db.QueryRowContext(
-		ctx,
-		query,
-		v.TokenHash,
-		v.UserID,
-		v.ExpiresAt,
-		v.UsedAt,
-		v.CreatedAt,
-	).Scan(&v.CreatedAt)
+func (r *VerificationRepository) Create(
+	ctx context.Context,
+	userID uuid.UUID,
+	tokenHash []byte,
+	expiresAt time.Time,
+) error {
+	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
-		return fmt.Errorf("failed to create email verification: %w", err)
+		return fmt.Errorf("failed to begin transaction: %w", err)
 	}
+	defer tx.Rollback()
+
+	_, err = tx.ExecContext(ctx, `
+        DELETE FROM email_verifications
+        WHERE user_id = $1 AND used_at IS NULL
+    `, userID)
+	if err != nil {
+		return fmt.Errorf("failed to invalidate old tokens: %w", err)
+	}
+
+	_, err = tx.ExecContext(ctx, `
+        INSERT INTO email_verifications (
+            token_hash, user_id, expires_at
+        )
+        VALUES ($1, $2, $3)
+    `, tokenHash, userID, expiresAt)
+	if err != nil {
+		return fmt.Errorf("failed to create verification token: %w", err)
+	}
+
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("failed to commit verification token: %w", err)
+	}
+
+	return nil
+}
+
+func (r *VerificationRepository) ConsumeAndVerify(
+	ctx context.Context,
+	tokenHash []byte,
+) error {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("failed to begin transaction: %w", err)
+	}
+	defer tx.Rollback()
+
+	var userID uuid.UUID
+
+	err = tx.QueryRowContext(ctx, `
+        UPDATE email_verifications
+        SET used_at = now()
+        WHERE token_hash = $1
+          AND used_at IS NULL
+          AND expires_at > now()
+        RETURNING user_id
+    `, tokenHash).Scan(&userID)
+
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return sql.ErrNoRows
+		}
+		return fmt.Errorf("failed to consume verification token: %w", err)
+	}
+
+	result, err := tx.ExecContext(ctx, `
+        UPDATE users
+        SET
+            email_verified = TRUE,
+            email_verified_at = COALESCE(email_verified_at, now()),
+            updated_at = now()
+        WHERE id = $1
+    `, userID)
+
+	if err != nil {
+		return fmt.Errorf("failed to verify user email: %w", err)
+	}
+
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("failed to check affected rows: %w", err)
+	}
+
+	if affected == 0 {
+		return sql.ErrNoRows
+	}
+
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("failed to commit email verification: %w", err)
+	}
+
 	return nil
 }
 

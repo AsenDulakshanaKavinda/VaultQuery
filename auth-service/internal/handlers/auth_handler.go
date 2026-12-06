@@ -7,6 +7,7 @@ import (
 	"auth_service/internal/requests"
 	"auth_service/internal/responses"
 	"crypto/rsa"
+	"crypto/sha256"
 	"errors"
 	"strings"
 	"time"
@@ -526,7 +527,29 @@ func (h *AuthHandler) LogoutAll(c *gin.Context) {
 	)
 }
 
-func (h *AuthHandler) VerifyEmail(c *gin.Context)             {}
+func (h *AuthHandler) VerifyEmail(c *gin.Context) {
+	var req requests.VerifyEmailRequest
+
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": "Verification token is required",
+		})
+		return
+	}
+	token := strings.TrimSpace(req.Token)
+	if token == "" || len(token) > 256 {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": "Invalid verification token",
+		})
+		return
+	}
+
+	// Hash the submitted token.
+	tokenHash := sha256.Sum256([]byte(token))
+
+	//
+
+}
 func (h *AuthHandler) ResendVerificationEmail(c *gin.Context) {}
 
 func (h *AuthHandler) ForgotPassword(c *gin.Context) {
