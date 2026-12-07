@@ -6,6 +6,7 @@ import (
 	"auth_service/internal/routes"
 	"context"
 	"errors"
+    "fmt"
 	"log"
 	"net/http"
 	"os"
@@ -20,7 +21,7 @@ import (
 func main() {
 
     // Production mode
-    gin.SetMode(gin.ReleaseMode)
+    gin.SetMode(gin.DebugMode)
 
 
 	// Load Config
@@ -46,7 +47,7 @@ func main() {
 
     // Configure HTTP server
     server := &http.Server{
-        Addr:         ":8070",
+        Addr:         fmt.Sprintf(":%v", settings.Port),
         Handler:      router,
         ReadTimeout:  10 * time.Second,
         WriteTimeout: 15 * time.Second,
@@ -55,7 +56,7 @@ func main() {
 
     // Start server in a goroutine
     go func() {
-        log.Println("Server starting on :8070")
+        log.Printf("Server starting on :%v \n", settings.Port)
 
         if err := server.ListenAndServe(); err != nil &&
             !errors.Is(err, http.ErrServerClosed) {

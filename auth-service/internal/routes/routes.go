@@ -1,11 +1,13 @@
 package routes
 
 import (
+	"auth_service/internal/config"
 	"auth_service/internal/handlers"
 	"auth_service/internal/repositories"
 	"auth_service/internal/services"
 	"database/sql"
 	"log"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
 )
@@ -25,7 +27,7 @@ func PrintRoutes(r *gin.Engine) {
 }
 
 
-func SetUpRouter(db *sql.DB) *gin.Engine {
+func SetUpRouter(db *sql.DB, config *config.Settings) *gin.Engine {
 	r := gin.Default()
 	
 
@@ -36,10 +38,10 @@ func SetUpRouter(db *sql.DB) *gin.Engine {
 
 	// 
 	emailService := services.EmailService{
-		Sender: "",
-		Password: "",
-		SmtpHost: "",
-		SmtpPort: "",
+		Sender: config.SMTPFromEmail,
+		Password: config.SMTPPassword,
+		SmtpHost: config.SMTPHost,
+		SmtpPort: strconv.Itoa(config.SMTPPort),
 	}
 
 	// Initialize handlers here
@@ -105,6 +107,6 @@ func SetUpRouter(db *sql.DB) *gin.Engine {
 		protectedRoutes.DELETE("/sessions/:id" /* sessionHandler.RevokeSession */)
 	}
 
-	PrintRoutes(r)
+	// PrintRoutes(r)
 	return r
 }

@@ -658,7 +658,7 @@ func (h *AuthHandler) ResendVerificationEmail(c *gin.Context) {
 	if err != nil {
 		_ = h.emailVerificationRepo.DeleteByTokenHash(
 			ctx,
-			string(tokenHash),
+			tokenHash,
 		)
 		responses.Error(
 			c,
