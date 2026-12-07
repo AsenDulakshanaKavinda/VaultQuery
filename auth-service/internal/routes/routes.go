@@ -3,6 +3,7 @@ package routes
 import (
 	"auth_service/internal/handlers"
 	"auth_service/internal/repositories"
+	"auth_service/internal/services"
 	"database/sql"
 	"log"
 
@@ -31,13 +32,27 @@ func SetUpRouter(db *sql.DB) *gin.Engine {
 	// Initialize repositories
 	userRepo := repositories.NewUserRepository(db)
 	sessionRepo := repositories.NewSessionRepository(db)
+	emailVerificationRepo := repositories.NewVerificationRepository(db)
+
+	// 
+	emailService := services.EmailService{
+		Sender: "",
+		Password: "",
+		SmtpHost: "",
+		SmtpPort: "",
+	}
 
 	// Initialize handlers here
 	authHandler := handlers.NewAuthHandler(
-		userRepo, sessionRepo,
+		userRepo, 
+		sessionRepo,
+		emailVerificationRepo,
+		&emailService,
+
 	)
 	userHandler := handlers.NewUserHandler(
 		userRepo,
+
 	)
 	healthHandler := handlers.NewHealthHandler(
 		db,
@@ -53,12 +68,12 @@ func SetUpRouter(db *sql.DB) *gin.Engine {
 		publicRoutes.POST("/auth/register", authHandler.Register)
 
 		// Email verification
-		publicRoutes.POST("/auth/email/verify" /* authHandler.VerifyEmail */)
-		publicRoutes.POST("/auth/email/resend-verification" /* authHandler.ResendVerification */)
+		publicRoutes.POST("/auth/email/verify", authHandler.VerifyEmail)
+		publicRoutes.POST("/auth/email/resend-verification", authHandler.ResendVerificationEmail)
 
 		// Password management
-		publicRoutes.POST("/auth/password/forgot" /* authHandler.ForgotPassword */)
-		publicRoutes.POST("/auth/password/reset" /* authHandler.ResetPassword */)
+		publicRoutes.POST("/auth/password/forgot", authHandler.ForgotPassword)
+		publicRoutes.POST("/auth/password/reset", authHandler.ResetPassword)
 
 		// Token refresh
 		publicRoutes.POST("/auth/refresh", authHandler.Register)

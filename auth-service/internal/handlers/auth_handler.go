@@ -6,8 +6,10 @@ import (
 	"auth_service/internal/repositories"
 	"auth_service/internal/requests"
 	"auth_service/internal/responses"
+	"auth_service/internal/services"
 	"crypto/rsa"
 	"crypto/sha256"
+	"database/sql"
 	"errors"
 	"strings"
 	"time"
@@ -21,21 +23,26 @@ import (
 )
 
 type AuthHandler struct {
-	userRepo      *repositories.UserRepository
-	sessionRepo   *repositories.SessionRepository
-	privateKey    *rsa.PrivateKey
-	issuer        string
-	accessExpiry  time.Duration
-	refreshExpiry time.Duration
+	userRepo              *repositories.UserRepository
+	sessionRepo           *repositories.SessionRepository
+	emailVerificationRepo *repositories.VerificationRepository
+	emailService          *services.EmailService
+	privateKey            *rsa.PrivateKey
+	issuer                string
+	accessExpiry          time.Duration
+	refreshExpiry         time.Duration
 }
 
 func NewAuthHandler(
 	userRepo *repositories.UserRepository,
 	sessionRepo *repositories.SessionRepository,
+	emailVerificationRepo *repositories.VerificationRepository,
+	emailService *services.EmailService,
 ) *AuthHandler {
 	return &AuthHandler{
-		userRepo:    userRepo,
-		sessionRepo: sessionRepo,
+		userRepo:     userRepo,
+		sessionRepo:  sessionRepo,
+		emailService: emailService,
 	}
 }
 
@@ -548,9 +555,127 @@ func (h *AuthHandler) VerifyEmail(c *gin.Context) {
 	tokenHash := sha256.Sum256([]byte(token))
 
 	//
+	err := h.emailVerificationRepo.ConsumeAndVerify(
+		c.Request.Context(),
+		tokenHash[:],
+	)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			responses.Error(
+				c,
+				http.StatusBadRequest,
+				"Verification token is invalid, expired, or already used",
+			)
+			return
+		}
+		responses.Error(
+			c,
+			http.StatusInternalServerError,
+			"Failed to verify email",
+		)
+		return
+	}
+
+	responses.Success(
+		c,
+		http.StatusOK,
+		"Email verified successfully",
+		nil,
+	)
 
 }
-func (h *AuthHandler) ResendVerificationEmail(c *gin.Context) {}
+
+func (h *AuthHandler) ResendVerificationEmail(c *gin.Context) {
+	var req requests.ResendVerificationRequest
+
+	if err := c.ShouldBindJSON(&req); err != nil {
+		responses.Error(
+			c,
+			http.StatusBadRequest,
+			"A valid email address is required",
+		)
+		return
+	}
+
+	ctx := c.Request.Context()
+
+	//
+	user, err := h.userRepo.FindByEmail(ctx, req.Email)
+
+	if err != nil {
+		responses.Error(
+			c,
+			http.StatusInternalServerError,
+			"error while resending validation email",
+		)
+		return
+	}
+
+	if user.EmailVerified {
+		responses.Error(
+			c,
+			http.StatusForbidden,
+			"email already verified",
+		)
+	}
+
+	_, tokenHash, err := validators.GenerateVerificationToken()
+	if err != nil {
+		responses.Error(
+			c,
+			http.StatusInternalServerError,
+			"Failed to generate verification token",
+		)
+		return
+	}
+
+	// Token expires after 15 minutes.
+	expiresAt := time.Now().UTC().Add(15 * time.Minute)
+
+	err = h.emailVerificationRepo.Create(
+		ctx,
+		user.ID,
+		tokenHash,
+		expiresAt,
+	)
+
+	if err != nil {
+		responses.Error(
+			c,
+			http.StatusInternalServerError,
+			"Failed to create verification request",
+		)
+		return
+	}
+
+	payload := services.SendEmailRequest{
+		Receiver: "",
+		Subject:  "",
+		Body:     "",
+	}
+
+	err = h.emailService.SendEmail(ctx, payload)
+	if err != nil {
+		_ = h.emailVerificationRepo.DeleteByTokenHash(
+			ctx,
+			string(tokenHash),
+		)
+		responses.Error(
+			c,
+			http.StatusInternalServerError,
+			"failed to resend email verification",
+		)
+		return
+	}
+
+	responses.Success(
+		c,
+		http.StatusOK,
+		"verification email will be sent again",
+		nil,
+	)
+
+}
 
 func (h *AuthHandler) ForgotPassword(c *gin.Context) {
 	var req requests.ForgotPasswordRequest

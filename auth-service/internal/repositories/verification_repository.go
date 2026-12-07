@@ -206,3 +206,22 @@ func (r *VerificationRepository) DeleteExpired(ctx context.Context) error {
 	}
 	return nil
 }
+
+
+// DeleteByTokenHash removes a verification token using its SHA-256 hash.
+func (r *VerificationRepository) DeleteByTokenHash(
+	ctx context.Context,
+	tokenHash []byte,
+) error {
+	query := `
+		DELETE FROM email_verifications
+		WHERE token_hash = $1
+	`
+
+	_, err := r.db.ExecContext(ctx, query, tokenHash)
+	if err != nil {
+		return fmt.Errorf("failed to delete verification token: %w", err)
+	}
+
+	return nil
+}

@@ -1,6 +1,7 @@
 package validators
 
 import (
+	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -10,6 +11,8 @@ import (
 	"strings"
 	"time"
 	"uuid"
+
+	"encoding/base64"
 
 	"github.com/golang-jwt/jwt/v5"
 )
@@ -230,4 +233,18 @@ func VerifyRefreshTokenHash(token string, storedHash []byte) bool {
 		incomingHash,
 		storedHash,
 	) == 1
+}
+
+func GenerateVerificationToken() (string, []byte, error) {
+	randomBytes := make([]byte, 32)
+
+	if _, err := rand.Read(randomBytes); err != nil {
+		return "", nil, err
+	}
+
+	token := base64.RawURLEncoding.EncodeToString(randomBytes)
+
+	hash := sha256.Sum256([]byte(token))
+
+	return token, hash[:], nil
 }
