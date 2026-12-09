@@ -7,10 +7,12 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/lib/pq"
+
 )
 
 type UserRepository struct {
@@ -140,9 +142,17 @@ func (r *UserRepository) FindByID(
 	ctx context.Context,
 	id string,
 ) (*models.User, error) {
+	fmt.Println(id)
 	query := `SELECT ` + userColumns + ` FROM users WHERE id = $1`
+	
+	userID, err := uuid.Parse(id)
+	if err != nil {
+		log.Printf("failed to conve str to uuid")
+	}
 
-	u, err := scanUser(r.db.QueryRowContext(ctx, query, id))
+	
+
+	u, err := scanUser(r.db.QueryRowContext(ctx, query, userID))
 
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf(
@@ -412,6 +422,37 @@ func (r *UserRepository) Validate(
 	id string,
 ) error {
 	return r.UpdateEmailVerified(ctx, id)
+}
+
+func (r *UserRepository) ValidateUserByEmail(ctx context.Context, id string) error {
+	query := `
+		UPDATE users
+		SET email_verified = $2, email_verified_at = $3
+		WHERE id = $1
+	`
+
+	res, err := r.db.ExecContext(ctx, query, id)
+	if err != nil {
+		return fmt.Errorf("failed to update email validation of user: %w", err)
+	}
+
+	return checkAffectedRows(res, id)
+
+}
+
+func (r *UserRepository) ApproveUser(ctx context.Context, email, status, groups, organization, title, location string) error {
+	query := `
+		UPDATE users
+		SET status = $2, groups = $3, organization = $4, title = $5, location = $6
+		WHERE email = $1
+	`
+	res, err := r.db.ExecContext(ctx, query, email, status, groups, organization, title, location)
+	if err != nil {
+		return fmt.Errorf("failed to approve of user: %w", err)
+	}
+
+	return checkAffectedRows(res, email)
+
 }
 
 // checkAffectedRows checks whether an UPDATE or DELETE affected a user.

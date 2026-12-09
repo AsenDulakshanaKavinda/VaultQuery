@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"log"
 	"net/http"
 	"strconv"
 
@@ -365,6 +366,43 @@ func applyProfileUpdate(
 	}
 }
 
+
+func (h *UserHandler) ValidateUser(c *gin.Context) {
+	ctx := c.Request.Context()
+
+	// 1. find the user id
+	id := c.Query("id")
+
+	// 2. fined user record from the db
+	_, err := h.userRepo.FindByID(
+		c.Request.Context(),
+		id,
+	)
+	if err != nil {
+		log.Printf(err.Error())
+		responses.Error(c, http.StatusNotFound, "User not found")
+		return
+	}
+
+	err = h.userRepo.UpdateEmailVerified(ctx, id)
+	if err != nil {
+		log.Printf(err.Error())
+		responses.Error(
+			c,
+			http.StatusInternalServerError,
+			"failed to update user validation",
+		)
+		return
+	}
+
+	responses.Success(
+		c,
+		http.StatusOK,
+		"user validation is completed",
+		nil,
+	)
+}
+
 // userResponse prevents sensitive database fields from being returned.
 func userResponse(user *models.User) gin.H {
 	return gin.H{
@@ -380,3 +418,5 @@ func userResponse(user *models.User) gin.H {
 		"updated_at":   user.UpdatedAt,
 	}
 }
+
+

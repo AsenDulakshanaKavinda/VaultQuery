@@ -3,10 +3,11 @@ package main
 import (
 	"auth_service/internal/config"
 	"log"
+	"strconv"
 )
 
 
-func main1() {
+func main0() {
 	_, e := config.LoadConfig("configs/config.yaml");
 	if e != nil {
 		log.Printf("%w", e)
@@ -14,11 +15,10 @@ func main1() {
 	}
 	log.Printf("config")
 
-	_, e = config.LoadSettings()
+	s, e := config.LoadSettings()
 	if e != nil {
 		log.Printf("%w", e)
 		return
 	}
-	log.Printf("env")
-
+	log.Printf("%s", strconv.Itoa(s.SMTPPort))
 }

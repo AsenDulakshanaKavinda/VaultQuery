@@ -11,10 +11,10 @@ type LoginRequest struct {
 	Password string `json:"password" binding:"required,min=8,max=72"`
 }
 
-type RefreshTokenResponse struct {
-	AccessToken  string
-	RefreshToken string
-	ExpiresIn    int
+type RefreshTokenRequest struct {
+	// AccessToken  string `json:"access_token,omitempty"`
+	RefreshToken string `json:"refresh_token" binding:"required"`
+	// ExpiresIn    int    `json:"expires_in,omitempty"`
 }
 
 type LogoutRequest struct {
@@ -43,4 +43,14 @@ type VerifyEmailRequest struct {
 
 type ResendVerificationRequest struct {
 	Email string `json:"email" binding:"required,email"`
+}
+
+type ApproveUserRequest struct {
+	Email string
+	Status string 
+	Groups string 
+	Organization string 
+	Title string 
+	Location string 
+
 }

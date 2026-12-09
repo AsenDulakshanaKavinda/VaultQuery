@@ -43,7 +43,7 @@ func main() {
 	}
 
     // Initialize router
-    router := routes.SetUpRouter(db)
+    router := routes.SetUpRouter(db, settings)
 
     // Configure HTTP server
     server := &http.Server{

@@ -11,6 +11,9 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"errors"
+	"fmt"
+	"log"
+	"net"
 	"strings"
 	"time"
 
@@ -38,11 +41,22 @@ func NewAuthHandler(
 	sessionRepo *repositories.SessionRepository,
 	emailVerificationRepo *repositories.VerificationRepository,
 	emailService *services.EmailService,
+	privateKey *rsa.PrivateKey,
+	issuer string,
+	accessExpiry time.Duration,
+	refreshExpiry time.Duration,
+	
 ) *AuthHandler {
 	return &AuthHandler{
-		userRepo:     userRepo,
-		sessionRepo:  sessionRepo,
-		emailService: emailService,
+		userRepo:              userRepo,
+		sessionRepo:           sessionRepo,
+		emailVerificationRepo: emailVerificationRepo,
+		emailService:          emailService,
+		privateKey:            privateKey,
+		issuer:                issuer,
+		accessExpiry:          accessExpiry,
+		refreshExpiry:         refreshExpiry,
+		
 	}
 }
 
@@ -51,6 +65,7 @@ func (h *AuthHandler) Register(c *gin.Context) {
 
 	// 1. bind and validate JSON
 	if err := c.ShouldBindJSON(&req); err != nil {
+		log.Printf("Invalid registration details: %v", err)
 		responses.Error(
 			c,
 			http.StatusBadRequest,
@@ -64,6 +79,7 @@ func (h *AuthHandler) Register(c *gin.Context) {
 	req.Email = strings.ToLower(strings.TrimSpace(req.Email))
 
 	if req.Name == "" {
+		log.Printf("Name can not be empty")
 		responses.Error(
 			c,
 			http.StatusBadRequest,
@@ -72,6 +88,7 @@ func (h *AuthHandler) Register(c *gin.Context) {
 	}
 
 	if len([]byte(req.Password)) > 72 {
+		log.Printf("password but have less than 72 bytes")
 		responses.Error(
 			c,
 			http.StatusBadRequest,
@@ -83,10 +100,11 @@ func (h *AuthHandler) Register(c *gin.Context) {
 	// 3. hash password
 	hashedPassword, err := validators.HashPassword(req.Password)
 	if err != nil {
+		log.Printf("Unable to process password: %v", err)
 		responses.Error(
 			c,
 			http.StatusInternalServerError,
-			"Unable to process registration",
+			"Unable to process password",
 		)
 		return
 	}
@@ -110,6 +128,7 @@ func (h *AuthHandler) Register(c *gin.Context) {
 	if err := h.userRepo.Create(c, newUser); err != nil {
 		// duplicate email
 		if errors.Is(err, exceptions.ErrEmailAlreadyExists) {
+			log.Printf("An account with this email already exists: %v", err)
 			responses.Error(
 				c,
 				http.StatusConflict,
@@ -117,7 +136,7 @@ func (h *AuthHandler) Register(c *gin.Context) {
 			)
 			return
 		}
-
+		log.Printf("Unable to complete registration: %v", err)
 		responses.Error(
 			c,
 			http.StatusInternalServerError,
@@ -126,7 +145,26 @@ func (h *AuthHandler) Register(c *gin.Context) {
 		return
 	}
 
+	// 7. Send email with 
+	payload := services.SendEmailRequest{
+		Receiver: req.Email,
+		Subject: "Validating email",
+		Body: "this is the test body",
+	}
+
+	if err = h.emailService.SendEmail(c.Request.Context(), payload); err != nil {
+		log.Printf("failed to send validation email: %v", err)
+		responses.Error(
+			c,
+			http.StatusInternalServerError,
+			"failed to send validation email",
+		)
+		return
+	}
+
+
 	// 6. Return success
+	log.Printf("Registration successful the user")
 	responses.Success(
 		c,
 		http.StatusCreated,
@@ -141,9 +179,11 @@ func (h *AuthHandler) Register(c *gin.Context) {
 
 func (h *AuthHandler) Login(c *gin.Context) {
 	var req requests.LoginRequest
+	now := time.Now().UTC()
 
 	// 1. bind and validate JSON
 	if err := c.ShouldBindJSON(&req); err != nil {
+		log.Printf(err.Error())
 		responses.Error(
 			c,
 			http.StatusBadRequest,
@@ -158,6 +198,7 @@ func (h *AuthHandler) Login(c *gin.Context) {
 	// 3. find user by email
 	user, err := h.userRepo.FindByEmail(c, req.Email)
 	if err != nil {
+		log.Printf(err.Error())
 		if errors.Is(err, exceptions.ErrUserNotFound) {
 			responses.Error(
 				c,
@@ -205,6 +246,7 @@ func (h *AuthHandler) Login(c *gin.Context) {
 		h.accessExpiry,
 	)
 	if err != nil {
+		log.Printf(err.Error())
 		responses.Error(
 			c,
 			http.StatusInternalServerError,
@@ -214,16 +256,55 @@ func (h *AuthHandler) Login(c *gin.Context) {
 	}
 
 	// 7. generate refresh token
+	sessionID := uuid.New()
+
 	refreshToken, err := validators.GenerateRefreshToken(
+		sessionID.String(),
 		user.ID.String(),
 		h.issuer,
 		h.refreshExpiry,
 	)
 	if err != nil {
+		log.Printf(err.Error())
 		responses.Error(
 			c,
 			http.StatusInternalServerError,
 			"Unable to complete login",
+		)
+		return
+	}
+
+	var userAgent *string
+	if ua := strings.TrimSpace(c.GetHeader("User-Agent")); ua != "" {
+		userAgent = &ua
+	}
+
+	var ipAddress *net.IP
+	if parsedIP := net.ParseIP(c.ClientIP()); parsedIP != nil {
+		ipAddress = &parsedIP
+	}
+
+	newSession := &models.RefreshToken{
+		ID:        sessionID,
+		UserID:    user.ID,
+		FamilyID:  uuid.New(),
+		TokenHash: validators.HashRefreshToken(refreshToken),
+		ExpiresAt: now.Add(h.refreshExpiry),
+		RevokedAt: nil,
+		UserAgent: userAgent,
+		IPAddress: ipAddress,
+		CreatedAt: now,
+	}
+
+	log.Printf("new session id: %v", newSession.ID)
+
+
+	if err := h.sessionRepo.Create(c.Request.Context(), newSession); err != nil {
+		log.Printf("failed to create refresh token session: %v", err)
+		responses.Error(
+			c,
+			http.StatusInternalServerError,
+			"failed to create session",
 		)
 		return
 	}
@@ -251,7 +332,9 @@ func (h *AuthHandler) Login(c *gin.Context) {
 
 func (h *AuthHandler) RefreshToken(c *gin.Context) {
 	ctx := c.Request.Context()
-	var req requests.RefreshTokenResponse
+	var req requests.RefreshTokenRequest
+	now := time.Now().UTC()
+	fmt.Println(len(req.RefreshToken))
 
 	// 1. bind json
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -269,6 +352,7 @@ func (h *AuthHandler) RefreshToken(c *gin.Context) {
 		h.issuer,
 	)
 	if err != nil {
+		log.Printf(err.Error())
 		responses.Error(
 			c,
 			http.StatusUnauthorized,
@@ -283,6 +367,8 @@ func (h *AuthHandler) RefreshToken(c *gin.Context) {
 		claims.ID,
 	)
 	if err != nil {
+		fmt.Printf("claims: id: %v", claims.ID)
+		log.Printf(err.Error())
 		responses.Error(
 			c,
 			http.StatusUnauthorized,
@@ -343,25 +429,36 @@ func (h *AuthHandler) RefreshToken(c *gin.Context) {
 
 	// 9. Generate new refresh token
 	newRefreshToken, err := validators.GenerateRefreshToken(
-		session.ID.String(),
+		newSessionID.String(),
+		user.ID.String(),
 		h.issuer,
 		h.accessExpiry,
 	)
+	if err != nil {
+		log.Printf(err.Error())
+		responses.Error(
+			c,
+			http.StatusInternalServerError,
+			"Unable to refresh token",
+		)
+		return
+	}
 
 	// 10. Hash new refresh token
 	newTokenHash := validators.HashRefreshToken(
 		newRefreshToken,
 	)
 
-	// 11. update session
+	// 11. build rotated session record
 	newSession := &models.RefreshToken{
 		ID:        newSessionID,
 		UserID:    session.UserID,
 		FamilyID:  session.FamilyID, // Important!
 		TokenHash: newTokenHash,
-		ExpiresAt: time.Now().UTC().Add(h.refreshExpiry),
+		ExpiresAt: now.Add(h.refreshExpiry),
 		UserAgent: session.UserAgent,
 		IPAddress: session.IPAddress,
+		CreatedAt: now,
 	}
 
 	// 12. automatically rotate old session
@@ -786,4 +883,56 @@ func (h *AuthHandler) ChangePassword(c *gin.Context) {
 		"Password changed successfully",
 		nil,
 	)
+}
+
+
+func (h *AuthHandler) ApproveUser(c *gin.Context) {
+	var req requests.ApproveUserRequest
+	ctx := c.Request.Context()
+
+	if err := c.ShouldBindJSON(&req); err != nil {
+		responses.Error(c, http.StatusBadRequest, "Invalid request")
+		return
+	}
+
+	email := req.Email
+
+	if email == "" {
+		responses.Error(c, http.StatusBadRequest, "Invalid request")
+		return
+	}
+
+	// 1. Find user by ID.
+	_, err := h.userRepo.FindByEmail(ctx, email)
+	if err != nil {
+		responses.Error(c, http.StatusNotFound, "No user with give email.")
+		return
+	}
+
+	// 2. update the user
+	err = h.userRepo.ApproveUser(
+		c.Request.Context(),
+		req.Email, req.Status, req.Groups, req.Organization, req.Title, req.Location,
+	)
+	if err != nil {
+		responses.Error(
+			c,
+			http.StatusNotFound,
+			"failed to approve user",
+		)
+		return
+	}
+
+	responses.Success(
+		c,
+		http.StatusOK,
+		"user approval successful",
+		nil,
+	)
+
+
+
+
+
+
 }

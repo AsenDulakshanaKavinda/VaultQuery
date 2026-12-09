@@ -29,19 +29,20 @@ func NewEmailService(sender, password, host, port string) *EmailService {
 }
 
 func (e *EmailService) SendEmail(ctx context.Context, payload SendEmailRequest) error {
-	mime := "MIME-version: 1.0;\r\nContent-Type: text/html; charset=\"UTF-8\";\r\n\r\n"
-	//body := "<html><body><h1>Hello!</h1><p>This email was sent using Go's <b>net/smtp</b> package.</p></body></html>"
-	message := []byte(payload.Subject + mime + payload.Body)
+	headers := fmt.Sprintf(
+		"From: %s\r\nTo: %s\r\nSubject: %s\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=\"UTF-8\"\r\n\r\n",
+		e.Sender,
+		payload.Receiver,
+		payload.Subject,
+	)
+	message := []byte(headers + payload.Body)
 
-	// authentication
 	auth := smtp.PlainAuth("", e.Sender, e.Password, e.SmtpHost)
-
+	addr := e.SmtpHost + ":" + e.SmtpPort
 	to := []string{payload.Receiver}
 
-	// sending email
-	err := smtp.SendMail(e.SmtpHost+":"+e.SmtpPort, auth, e.Sender, to, message)
-	if err != nil {
-		return fmt.Errorf("Failed to send email: %v", err)
+	if err := smtp.SendMail(addr, auth, e.Sender, to, message); err != nil {
+		return fmt.Errorf("failed to send email: %w", err)
 	}
 
 	return nil

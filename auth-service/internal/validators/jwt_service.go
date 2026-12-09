@@ -5,16 +5,15 @@ import (
 	"crypto/rsa"
 	"crypto/sha256"
 	"crypto/subtle"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"os"
 	"strings"
 	"time"
-	"uuid"
-
-	"encoding/base64"
 
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/google/uuid"
 )
 
 const (
@@ -31,7 +30,7 @@ type TokenClaims struct {
 }
 
 // readPrivateKey reads an RSA private key from a PEM file and returns it as an *rsa.PrivateKey.
-func loadPrivateKey(path string) (*rsa.PrivateKey, error) {
+func LoadPrivateKey(path string) (*rsa.PrivateKey, error) {
 	keyBytes, err := os.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read private key: %w", err)
@@ -44,7 +43,7 @@ func loadPrivateKey(path string) (*rsa.PrivateKey, error) {
 }
 
 // readPublicKey reads an RSA public key from a PEM file and returns it as an *rsa.PublicKey.
-func loadPublicKey(path string) (*rsa.PublicKey, error) {
+func LoadPublicKey(path string) (*rsa.PublicKey, error) {
 	keyBytes, err := os.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read public key: %w", err)
@@ -141,6 +140,7 @@ func getRefreshSecret() ([]byte, error) {
 }
 
 func GenerateRefreshToken(
+	tokenID string,
 	userID string,
 	issuer string,
 	expiry time.Duration,
@@ -156,12 +156,13 @@ func GenerateRefreshToken(
 		RegisteredClaims: jwt.RegisteredClaims{
 			Issuer:    issuer,
 			Subject:   userID,
-			ID:        uuid.New().String(),
+			ID:        tokenID,
 			IssuedAt:  jwt.NewNumericDate(now),
 			NotBefore: jwt.NewNumericDate(now),
 			ExpiresAt: jwt.NewNumericDate(now.Add(expiry)),
 		},
 	}
+
 	token := jwt.NewWithClaims(
 		jwt.SigningMethodHS256,
 		claims,
@@ -172,7 +173,6 @@ func GenerateRefreshToken(
 	}
 
 	return signedToken, nil
-
 }
 
 func ValidateRefreshToken(
