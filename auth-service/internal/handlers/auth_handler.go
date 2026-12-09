@@ -3,6 +3,7 @@ package handlers
 import (
 	"auth_service/internal/exceptions"
 	"auth_service/internal/models"
+	"auth_service/internal/password"
 	"auth_service/internal/repositories"
 	"auth_service/internal/requests"
 	"auth_service/internal/responses"
@@ -101,7 +102,7 @@ func (h *AuthHandler) Register(c *gin.Context) {
 	}
 
 	// 3. hash password
-	hashedPassword, err := validators.HashPassword(req.Password)
+	hashedPassword, err := password.HashPassword(req.Password)
 	if err != nil {
 		responses.Error(
 			c,
@@ -152,7 +153,7 @@ func (h *AuthHandler) Register(c *gin.Context) {
 	}
 
 	// create verification token
-	validateToken, validateTokenHash, err := validators.GenerateVerificationToken() 
+	validateToken, validateTokenHash, err := validators.GenerateVerificationToken()
 	if err != nil {
 		responses.Error(
 			c,
@@ -163,13 +164,11 @@ func (h *AuthHandler) Register(c *gin.Context) {
 		return
 	}
 
-	
-
 	err = h.emailVerificationRepo.Create(
 		c.Request.Context(),
 		userID,
 		validateTokenHash,
-		time.Now().UTC().Add(15 * time.Minute),
+		time.Now().UTC().Add(15*time.Minute),
 	)
 	if err != nil {
 		responses.Error(
@@ -180,8 +179,6 @@ func (h *AuthHandler) Register(c *gin.Context) {
 		)
 		return
 	}
-
-
 
 	// 7. Send email with
 	payload := services.SendEmailRequest{
@@ -214,7 +211,6 @@ func (h *AuthHandler) Register(c *gin.Context) {
 		},
 	)
 }
-
 
 // Login handles user login requests. It validates the input, checks the user's credentials,
 // generates access and refresh tokens, creates a new session, and returns the tokens to the client.
@@ -261,7 +257,7 @@ func (h *AuthHandler) Login(c *gin.Context) {
 	}
 
 	// 4. validate password
-	isValid := validators.CheckPasswordHash(req.Password, user.PasswordHash)
+	isValid := password.CheckPasswordHash(req.Password, user.PasswordHash)
 	if !isValid {
 		responses.Error(
 			c,
@@ -293,7 +289,6 @@ func (h *AuthHandler) Login(c *gin.Context) {
 		h.accessExpiry,
 	)
 	if err != nil {
-		log.Printf(err.Error())
 		responses.Error(
 			c,
 			http.StatusInternalServerError,
@@ -313,7 +308,6 @@ func (h *AuthHandler) Login(c *gin.Context) {
 		h.refreshExpiry,
 	)
 	if err != nil {
-		log.Printf(err.Error())
 		responses.Error(
 			c,
 			http.StatusInternalServerError,
@@ -376,15 +370,14 @@ func (h *AuthHandler) Login(c *gin.Context) {
 	)
 }
 
-// RefreshToken handles the refresh token rotation process. 
-// It validates the provided refresh token, checks its status, 
-// generates a new refresh token and access token, and returns them to the client. 
+// RefreshToken handles the refresh token rotation process.
+// It validates the provided refresh token, checks its status,
+// generates a new refresh token and access token, and returns them to the client.
 // It also revokes the old refresh token session to ensure security.
 func (h *AuthHandler) RefreshToken(c *gin.Context) {
 	ctx := c.Request.Context()
 	var req requests.RefreshTokenRequest
 	now := time.Now().UTC()
-	fmt.Println(len(req.RefreshToken))
 
 	// 1. bind json
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -419,7 +412,6 @@ func (h *AuthHandler) RefreshToken(c *gin.Context) {
 	)
 	if err != nil {
 		fmt.Printf("claims: id: %v", claims.ID)
-		log.Printf(err.Error())
 		responses.Error(
 			c,
 			http.StatusUnauthorized,
@@ -491,7 +483,6 @@ func (h *AuthHandler) RefreshToken(c *gin.Context) {
 		h.accessExpiry,
 	)
 	if err != nil {
-		log.Printf(err.Error())
 		responses.Error(
 			c,
 			http.StatusInternalServerError,
@@ -567,8 +558,7 @@ func (h *AuthHandler) RefreshToken(c *gin.Context) {
 	)
 }
 
-
-// Logout handles user logout requests. 
+// Logout handles user logout requests.
 // It validates the provided refresh token, verifies its ownership, and revokes the associated session to log the user out.
 func (h *AuthHandler) Logout(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -705,17 +695,17 @@ func (h *AuthHandler) LogoutAll(c *gin.Context) {
 // VerifyEmail handles email verification requests.
 func (h *AuthHandler) VerifyEmail(c *gin.Context) {
 	/*
-	var req requests.VerifyEmailRequest
+		var req requests.VerifyEmailRequest
 
-	if err := c.ShouldBindJSON(&req); err != nil {
-		responses.Error(
-			c,
-			http.StatusBadRequest,
-			"Verification token is required",
-			err,
-		)
-		return
-	}
+		if err := c.ShouldBindJSON(&req); err != nil {
+			responses.Error(
+				c,
+				http.StatusBadRequest,
+				"Verification token is required",
+				err,
+			)
+			return
+		}
 	*/
 
 	t := c.Query("token")
@@ -940,7 +930,7 @@ func (h *AuthHandler) ChangePassword(c *gin.Context) {
 	}
 
 	// 2. Compare current password with stored hash.
-	valid := validators.CheckPasswordHash(req.CurrentPassword, user.PasswordHash)
+	valid := password.CheckPasswordHash(req.CurrentPassword, user.PasswordHash)
 	if !valid {
 		responses.Error(
 			c,
@@ -952,7 +942,7 @@ func (h *AuthHandler) ChangePassword(c *gin.Context) {
 	}
 
 	// 3. Hash new password.
-	newHashedPassword, err := validators.HashPassword(req.NewPassword)
+	newHashedPassword, err := password.HashPassword(req.NewPassword)
 	if err != nil {
 		responses.Error(
 			c,

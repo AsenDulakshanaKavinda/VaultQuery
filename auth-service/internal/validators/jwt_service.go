@@ -31,6 +31,9 @@ type TokenClaims struct {
 
 // readPrivateKey reads an RSA private key from a PEM file and returns it as an *rsa.PrivateKey.
 func LoadPrivateKey(path string) (*rsa.PrivateKey, error) {
+	if path == "" {
+		return nil, fmt.Errorf("private key file path can not be empty")
+	}
 	keyBytes, err := os.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read private key: %w", err)
