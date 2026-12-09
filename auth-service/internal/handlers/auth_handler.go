@@ -113,8 +113,9 @@ func (h *AuthHandler) Register(c *gin.Context) {
 	}
 
 	// 4. create user model
+	userID := uuid.New()
 	newUser := &models.User{
-		ID:              uuid.New(),
+		ID:              userID,
 		Email:           req.Email,
 		Name:            req.Name,
 		PasswordHash:    hashedPassword,
@@ -150,11 +151,43 @@ func (h *AuthHandler) Register(c *gin.Context) {
 		return
 	}
 
+	// create verification token
+	validateToken, validateTokenHash, err := validators.GenerateVerificationToken() 
+	if err != nil {
+		responses.Error(
+			c,
+			http.StatusInternalServerError,
+			"failed to create the verification token",
+			err,
+		)
+		return
+	}
+
+	
+
+	err = h.emailVerificationRepo.Create(
+		c.Request.Context(),
+		userID,
+		validateTokenHash,
+		time.Now().UTC().Add(15 * time.Minute),
+	)
+	if err != nil {
+		responses.Error(
+			c,
+			http.StatusInternalServerError,
+			"failed to store the verification token",
+			err,
+		)
+		return
+	}
+
+
+
 	// 7. Send email with
 	payload := services.SendEmailRequest{
 		Receiver: req.Email,
 		Subject:  "Validating email",
-		Body:     "this is the test body",
+		Body:     fmt.Sprintf("this is the verification link \n http://localhost:8070/api/v1/auth/email/email-verify?token=%s", validateToken),
 	}
 
 	if err = h.emailService.SendEmail(c.Request.Context(), payload); err != nil {
@@ -671,6 +704,7 @@ func (h *AuthHandler) LogoutAll(c *gin.Context) {
 
 // VerifyEmail handles email verification requests.
 func (h *AuthHandler) VerifyEmail(c *gin.Context) {
+	/*
 	var req requests.VerifyEmailRequest
 
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -682,7 +716,10 @@ func (h *AuthHandler) VerifyEmail(c *gin.Context) {
 		)
 		return
 	}
-	token := strings.TrimSpace(req.Token)
+	*/
+
+	t := c.Query("token")
+	token := strings.TrimSpace(t)
 	if token == "" || len(token) > 256 {
 		responses.Error(
 			c,

@@ -91,7 +91,7 @@ func SetUpRouter(db *sql.DB, config *config.Settings) *gin.Engine {
 		publicRoutes.POST("/auth/register", authHandler.Register)
 
 		// Email verification
-		publicRoutes.POST("/auth/email/verify", authHandler.VerifyEmail)
+		publicRoutes.POST("/auth/email/email-verify", authHandler.VerifyEmail)
 		publicRoutes.POST("/auth/email/resend-verification", authHandler.ResendVerificationEmail)
 
 		// Password management
