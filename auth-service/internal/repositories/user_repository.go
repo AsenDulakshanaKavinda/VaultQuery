@@ -1,3 +1,12 @@
+// Package handles database operations for user entities.
+// It provides methods to create, read, update, and delete users,
+// as well as to manage user verification and status.
+//
+// The UserRepository struct encapsulates a database connection and
+// provides methods to interact with the users table in the database.
+// It ensures that user data is handled consistently and securely,
+// including password hashing and email verification status management.
+
 package repositories
 
 import (
@@ -7,12 +16,10 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"log"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/lib/pq"
-
 )
 
 type UserRepository struct {
@@ -119,7 +126,6 @@ func (r *UserRepository) Create(ctx context.Context, u *models.User) error {
 
 	if err != nil {
 		var pqErr *pq.Error
-
 		if errors.As(err, &pqErr) {
 			if pqErr.Code == "23505" &&
 				pqErr.Constraint == "users_email_key" {
@@ -138,42 +144,33 @@ func (r *UserRepository) Create(ctx context.Context, u *models.User) error {
 }
 
 // FindByID retrieves a user by ID.
-func (r *UserRepository) FindByID(
-	ctx context.Context,
-	id string,
-) (*models.User, error) {
-	fmt.Println(id)
+func (r *UserRepository) FindByID(ctx context.Context, id string) (*models.User, error) {
 	query := `SELECT ` + userColumns + ` FROM users WHERE id = $1`
-	
+
 	userID, err := uuid.Parse(id)
 	if err != nil {
-		log.Printf("failed to conve str to uuid")
-	}
+		return nil, fmt.Errorf("failed to convert str to uuid: %v", err)
 
-	
+	}
 
 	u, err := scanUser(r.db.QueryRowContext(ctx, query, userID))
 
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, fmt.Errorf(
-			"%w: no user with ID %s",
-			exceptions.ErrUserNotFound,
-			id,
-		)
-	}
-
 	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, fmt.Errorf(
+				"%w: no user with ID %s",
+				exceptions.ErrUserNotFound,
+				id,
+			)
+
+		}
 		return nil, fmt.Errorf("failed to find user: %w", err)
 	}
-
 	return u, nil
 }
 
 // FindByEmail retrieves a user by email.
-func (r *UserRepository) FindByEmail(
-	ctx context.Context,
-	email string,
-) (*models.User, error) {
+func (r *UserRepository) FindByEmail(ctx context.Context, email string) (*models.User, error) {
 	query := `SELECT ` + userColumns + ` FROM users WHERE email = $1`
 
 	u, err := scanUser(r.db.QueryRowContext(ctx, query, email))
@@ -194,10 +191,7 @@ func (r *UserRepository) FindByEmail(
 }
 
 // EmailExists checks whether an email is already registered.
-func (r *UserRepository) EmailExists(
-	ctx context.Context,
-	email string,
-) (bool, error) {
+func (r *UserRepository) EmailExists(ctx context.Context, email string) (bool, error) {
 	query := `SELECT EXISTS (
 		SELECT 1 FROM users WHERE email = $1
 	)`
@@ -213,10 +207,7 @@ func (r *UserRepository) EmailExists(
 }
 
 // Update updates user profile information and verification status.
-func (r *UserRepository) Update(
-	ctx context.Context,
-	u *models.User,
-) (*models.User, error) {
+func (r *UserRepository) Update(ctx context.Context, u *models.User) (*models.User, error) {
 	u.UpdatedAt = time.Now().UTC()
 
 	synchronizeVerification(u)
@@ -272,11 +263,7 @@ func (r *UserRepository) Update(
 }
 
 // UpdatePassword changes a user's password hash.
-func (r *UserRepository) UpdatePassword(
-	ctx context.Context,
-	id string,
-	passwordHash string,
-) error {
+func (r *UserRepository) UpdatePassword(ctx context.Context, id string, passwordHash string) error {
 	query := `
 		UPDATE users
 		SET password_hash = $2, updated_at = $3
@@ -298,10 +285,7 @@ func (r *UserRepository) UpdatePassword(
 }
 
 // UpdateEmailVerified marks the user's email as verified.
-func (r *UserRepository) UpdateEmailVerified(
-	ctx context.Context,
-	id string,
-) error {
+func (r *UserRepository) UpdateEmailVerified(ctx context.Context, id string) error {
 	now := time.Now().UTC()
 
 	query := `
@@ -322,19 +306,12 @@ func (r *UserRepository) UpdateEmailVerified(
 }
 
 // UpdateStatus sets a user to active.
-func (r *UserRepository) UpdateStatus(
-	ctx context.Context,
-	id string,
-) error {
+func (r *UserRepository) UpdateStatus(ctx context.Context, id string) error {
 	return r.SetStatus(ctx, id, "active")
 }
 
 // SetStatus updates the user's status.
-func (r *UserRepository) SetStatus(
-	ctx context.Context,
-	id string,
-	status string,
-) error {
+func (r *UserRepository) SetStatus(ctx context.Context, id string, status string) error {
 	query := `
 		UPDATE users
 		SET status = $2, updated_at = $3
@@ -356,11 +333,7 @@ func (r *UserRepository) SetStatus(
 }
 
 // ListUsers retrieves users with pagination.
-func (r *UserRepository) ListUsers(
-	ctx context.Context,
-	limit int,
-	offset int,
-) ([]*models.User, error) {
+func (r *UserRepository) ListUsers(ctx context.Context, limit int, offset int) ([]*models.User, error) {
 	if limit <= 0 {
 		limit = 20
 	}
@@ -401,10 +374,7 @@ func (r *UserRepository) ListUsers(
 }
 
 // Delete removes a user.
-func (r *UserRepository) Delete(
-	ctx context.Context,
-	id string,
-) error {
+func (r *UserRepository) Delete(ctx context.Context, id string) error {
 	query := `DELETE FROM users WHERE id = $1`
 
 	res, err := r.db.ExecContext(ctx, query, id)
@@ -417,13 +387,12 @@ func (r *UserRepository) Delete(
 
 // Validate marks a user as email-verified.
 // Kept as an alias for compatibility with existing callers.
-func (r *UserRepository) Validate(
-	ctx context.Context,
-	id string,
-) error {
+func (r *UserRepository) Validate(ctx context.Context, id string) error {
 	return r.UpdateEmailVerified(ctx, id)
 }
 
+// ValidateUserByEmail marks a user as email-verified by their ID.
+// This method is typically used after a user clicks on a verification link sent to their email.
 func (r *UserRepository) ValidateUserByEmail(ctx context.Context, id string) error {
 	query := `
 		UPDATE users
@@ -440,6 +409,8 @@ func (r *UserRepository) ValidateUserByEmail(ctx context.Context, id string) err
 
 }
 
+// ApproveUser updates a user's status and profile information.
+// This method is typically used by administrators to approve a user's account and set their associated details.
 func (r *UserRepository) ApproveUser(ctx context.Context, email, status, groups, organization, title, location string) error {
 	query := `
 		UPDATE users

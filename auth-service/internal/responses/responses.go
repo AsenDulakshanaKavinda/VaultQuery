@@ -1,8 +1,13 @@
 package responses
 
-import "github.com/gin-gonic/gin"
+import (
+	"log"
 
-func Error(c *gin.Context, status int, message string) {
+	"github.com/gin-gonic/gin"
+)
+
+func Error(c *gin.Context, status int, message string, err error) {
+	log.Fatalf("%s: %v", message, err)
 	c.JSON(status, gin.H{
 		"success": false,
 		"error": gin.H{

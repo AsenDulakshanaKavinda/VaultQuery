@@ -21,6 +21,7 @@ func NewPasswordRestRepository(db *sql.DB) *PasswordRestRepository {
 
 const passwordResetColumns = `token_hash, user_id, expires_at, used_at, created_at`
 
+//
 func scanPasswordReset(row interface{ Scan(dest ...any) error }) (*models.PasswordReset, error) {
 	pr := &models.PasswordReset{}
 	err := row.Scan(
@@ -36,6 +37,7 @@ func scanPasswordReset(row interface{ Scan(dest ...any) error }) (*models.Passwo
 	return pr, nil
 }
 
+//
 func (r *PasswordRestRepository) Create(ctx context.Context, u *models.PasswordReset) error {
 	if u.CreatedAt.IsZero() {
 		u.CreatedAt = time.Now().UTC()
@@ -62,6 +64,7 @@ func (r *PasswordRestRepository) Create(ctx context.Context, u *models.PasswordR
 	return nil
 }
 
+//
 func (r *PasswordRestRepository) FindByTokenHash(ctx context.Context, hash string) (*models.PasswordReset, error) {
 	query := fmt.Sprintf(`SELECT %s FROM password_resets WHERE token_hash = $1`, passwordResetColumns)
 
@@ -75,6 +78,7 @@ func (r *PasswordRestRepository) FindByTokenHash(ctx context.Context, hash strin
 	return pr, nil
 }
 
+//
 func (r *PasswordRestRepository) MarkAsUsed(ctx context.Context, id string) error {
 	now := time.Now().UTC()
 	query := `
@@ -98,6 +102,7 @@ func (r *PasswordRestRepository) MarkAsUsed(ctx context.Context, id string) erro
 	return nil
 }
 
+//
 func (r *PasswordRestRepository) DeleteByUserID(ctx context.Context, id string) error {
 	query := `DELETE FROM password_resets WHERE user_id = $1`
 
@@ -116,6 +121,7 @@ func (r *PasswordRestRepository) DeleteByUserID(ctx context.Context, id string) 
 	return nil
 }
 
+// 
 func (r *PasswordRestRepository) DeleteExpired(ctx context.Context) error {
 	query := `DELETE FROM password_resets WHERE expires_at <= $1`
 

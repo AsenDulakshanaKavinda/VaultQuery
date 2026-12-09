@@ -22,7 +22,7 @@ func NewAuditLogRepository(db *sql.DB) *AuditLogRepository {
 const auditLogColumns = `
 	id, user_id, event_type, ip_address, user_agent, metadata, created_at
 `
-
+//
 func scanAuditLog(row interface{ Scan(dest ...any) error }) (*models.AuditLog, error) {
 	a := &models.AuditLog{}
 	var ipStr *string
@@ -56,6 +56,7 @@ func scanAuditLog(row interface{ Scan(dest ...any) error }) (*models.AuditLog, e
 	return a, nil
 }
 
+//
 func auditIPToString(ip *net.IP) *string {
 	if ip == nil || *ip == nil {
 		return nil
@@ -64,6 +65,7 @@ func auditIPToString(ip *net.IP) *string {
 	return &str
 }
 
+//
 func (r *AuditLogRepository) Create(ctx context.Context, u *models.AuditLog) error {
 	if u.CreatedAt.IsZero() {
 		u.CreatedAt = time.Now().UTC()
@@ -99,6 +101,7 @@ func (r *AuditLogRepository) Create(ctx context.Context, u *models.AuditLog) err
 	return nil
 }
 
+// 
 func (r *AuditLogRepository) FindByUserID(ctx context.Context, userID string, limit int, offset string) ([]*models.AuditLog, error) {
 	offsetInt := 0
 	if offset != "" {
@@ -141,6 +144,7 @@ func (r *AuditLogRepository) FindByUserID(ctx context.Context, userID string, li
 	return logs, nil
 }
 
+// 
 func (r *AuditLogRepository) DeleteOlderThan(ctx context.Context, date string) error {
 	var cutoff time.Time
 	var err error

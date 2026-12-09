@@ -31,7 +31,7 @@ func (h *UserHandler) GetMe(c *gin.Context) {
 	userID := c.GetString("user_id")
 
 	if userID == "" {
-		responses.Error(c, http.StatusUnauthorized, "Unauthorized")
+		responses.Error(c, http.StatusUnauthorized, "Unauthorized", nil)
 		return
 	}
 
@@ -40,7 +40,7 @@ func (h *UserHandler) GetMe(c *gin.Context) {
 		userID,
 	)
 	if err != nil {
-		responses.Error(c, http.StatusNotFound, "User not found")
+		responses.Error(c, http.StatusNotFound, "User not found", err)
 		return
 	}
 
@@ -57,14 +57,14 @@ func (h *UserHandler) UpdateMe(c *gin.Context) {
 	userID := c.GetString("user_id")
 
 	if userID == "" {
-		responses.Error(c, http.StatusUnauthorized, "Unauthorized")
+		responses.Error(c, http.StatusUnauthorized, "Unauthorized", nil)
 		return
 	}
 
 	var req requests.UpdateProfileRequest
 
 	if err := c.ShouldBindJSON(&req); err != nil {
-		responses.Error(c, http.StatusBadRequest, "Invalid request")
+		responses.Error(c, http.StatusBadRequest, "Invalid request", err)
 		return
 	}
 
@@ -73,7 +73,7 @@ func (h *UserHandler) UpdateMe(c *gin.Context) {
 		userID,
 	)
 	if err != nil {
-		responses.Error(c, http.StatusNotFound, "User not found")
+		responses.Error(c, http.StatusNotFound, "User not found", err)
 		return
 	}
 
@@ -90,6 +90,7 @@ func (h *UserHandler) UpdateMe(c *gin.Context) {
 			c,
 			http.StatusInternalServerError,
 			"Failed to update profile",
+			err,
 		)
 		return
 	}
@@ -107,7 +108,7 @@ func (h *UserHandler) DeleteMe(c *gin.Context) {
 	userID := c.GetString("user_id")
 
 	if userID == "" {
-		responses.Error(c, http.StatusUnauthorized, "Unauthorized")
+		responses.Error(c, http.StatusUnauthorized, "Unauthorized", nil)
 		return
 	}
 
@@ -120,6 +121,7 @@ func (h *UserHandler) DeleteMe(c *gin.Context) {
 			c,
 			http.StatusInternalServerError,
 			"Failed to delete account",
+			err,
 		)
 		return
 	}
@@ -137,7 +139,7 @@ func (h *UserHandler) GetUserByID(c *gin.Context) {
 	id := c.Param("id")
 
 	if _, err := uuid.Parse(id); err != nil {
-		responses.Error(c, http.StatusBadRequest, "Invalid user ID")
+		responses.Error(c, http.StatusBadRequest, "Invalid user ID", err)
 		return
 	}
 
@@ -146,7 +148,7 @@ func (h *UserHandler) GetUserByID(c *gin.Context) {
 		id,
 	)
 	if err != nil {
-		responses.Error(c, http.StatusNotFound, "User not found")
+		responses.Error(c, http.StatusNotFound, "User not found", err)
 		return
 	}
 
@@ -168,7 +170,7 @@ func (h *UserHandler) ListUsers(c *gin.Context) {
 	if value := c.Query("limit"); value != "" {
 		limit, err = strconv.Atoi(value)
 		if err != nil || limit < 1 || limit > 100 {
-			responses.Error(c, http.StatusBadRequest, "Invalid limit")
+			responses.Error(c, http.StatusBadRequest, "Invalid limit", err)
 			return
 		}
 	}
@@ -176,7 +178,7 @@ func (h *UserHandler) ListUsers(c *gin.Context) {
 	if value := c.Query("offset"); value != "" {
 		offset, err = strconv.Atoi(value)
 		if err != nil || offset < 0 {
-			responses.Error(c, http.StatusBadRequest, "Invalid offset")
+			responses.Error(c, http.StatusBadRequest, "Invalid offset", err)
 			return
 		}
 	}
@@ -191,6 +193,7 @@ func (h *UserHandler) ListUsers(c *gin.Context) {
 			c,
 			http.StatusInternalServerError,
 			"Failed to retrieve users",
+			err,
 		)
 		return
 	}
@@ -218,14 +221,14 @@ func (h *UserHandler) UpdateUser(c *gin.Context) {
 	id := c.Param("id")
 
 	if _, err := uuid.Parse(id); err != nil {
-		responses.Error(c, http.StatusBadRequest, "Invalid user ID")
+		responses.Error(c, http.StatusBadRequest, "Invalid user ID", err)
 		return
 	}
 
 	var req requests.UpdateUserRequest
 
 	if err := c.ShouldBindJSON(&req); err != nil {
-		responses.Error(c, http.StatusBadRequest, "Invalid request")
+		responses.Error(c, http.StatusBadRequest, "Invalid request", err)
 		return
 	}
 
@@ -234,7 +237,7 @@ func (h *UserHandler) UpdateUser(c *gin.Context) {
 		id,
 	)
 	if err != nil {
-		responses.Error(c, http.StatusNotFound, "User not found")
+		responses.Error(c, http.StatusNotFound, "User not found", err)
 		return
 	}
 
@@ -262,6 +265,7 @@ func (h *UserHandler) UpdateUser(c *gin.Context) {
 			c,
 			http.StatusInternalServerError,
 			"Failed to update profile",
+			err,
 		)
 		return
 	}
@@ -279,14 +283,14 @@ func (h *UserHandler) UpdateUserStatus(c *gin.Context) {
 	id := c.Param("id")
 
 	if _, err := uuid.Parse(id); err != nil {
-		responses.Error(c, http.StatusBadRequest, "Invalid user ID")
+		responses.Error(c, http.StatusBadRequest, "Invalid user ID", err)
 		return
 	}
 
 	var req requests.UpdateUserStatusRequest
 
 	if err := c.ShouldBindJSON(&req); err != nil {
-		responses.Error(c, http.StatusBadRequest, "Invalid status")
+		responses.Error(c, http.StatusBadRequest, "Invalid status", err)
 		return
 	}
 
@@ -299,6 +303,7 @@ func (h *UserHandler) UpdateUserStatus(c *gin.Context) {
 			c,
 			http.StatusInternalServerError,
 			"Failed to update user status",
+			err,
 		)
 		return
 	}
@@ -319,7 +324,7 @@ func (h *UserHandler) DeleteUser(c *gin.Context) {
 	id := c.Param("id")
 
 	if _, err := uuid.Parse(id); err != nil {
-		responses.Error(c, http.StatusBadRequest, "Invalid user ID")
+		responses.Error(c, http.StatusBadRequest, "Invalid user ID", err)
 		return
 	}
 
@@ -332,6 +337,7 @@ func (h *UserHandler) DeleteUser(c *gin.Context) {
 			c,
 			http.StatusInternalServerError,
 			"Failed to delete user",
+			err,
 		)
 		return
 	}
@@ -366,7 +372,6 @@ func applyProfileUpdate(
 	}
 }
 
-
 func (h *UserHandler) ValidateUser(c *gin.Context) {
 	ctx := c.Request.Context()
 
@@ -380,7 +385,7 @@ func (h *UserHandler) ValidateUser(c *gin.Context) {
 	)
 	if err != nil {
 		log.Printf(err.Error())
-		responses.Error(c, http.StatusNotFound, "User not found")
+		responses.Error(c, http.StatusNotFound, "User not found", err)
 		return
 	}
 
@@ -391,6 +396,7 @@ func (h *UserHandler) ValidateUser(c *gin.Context) {
 			c,
 			http.StatusInternalServerError,
 			"failed to update user validation",
+			err,
 		)
 		return
 	}
@@ -418,5 +424,3 @@ func userResponse(user *models.User) gin.H {
 		"updated_at":   user.UpdatedAt,
 	}
 }
-
-

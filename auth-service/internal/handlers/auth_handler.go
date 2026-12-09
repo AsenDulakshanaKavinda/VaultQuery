@@ -45,7 +45,7 @@ func NewAuthHandler(
 	issuer string,
 	accessExpiry time.Duration,
 	refreshExpiry time.Duration,
-	
+
 ) *AuthHandler {
 	return &AuthHandler{
 		userRepo:              userRepo,
@@ -56,20 +56,22 @@ func NewAuthHandler(
 		issuer:                issuer,
 		accessExpiry:          accessExpiry,
 		refreshExpiry:         refreshExpiry,
-		
 	}
 }
 
+// Register handles user registration requests
+// It validates the input, hashes the password, creates a new user record,
+// and sends a verification email.
 func (h *AuthHandler) Register(c *gin.Context) {
 	var req requests.RegisterRequest
 
 	// 1. bind and validate JSON
 	if err := c.ShouldBindJSON(&req); err != nil {
-		log.Printf("Invalid registration details: %v", err)
 		responses.Error(
 			c,
 			http.StatusBadRequest,
 			"Invalid registration details",
+			err,
 		)
 		return
 	}
@@ -84,15 +86,16 @@ func (h *AuthHandler) Register(c *gin.Context) {
 			c,
 			http.StatusBadRequest,
 			"Name is required",
+			nil,
 		)
 	}
 
 	if len([]byte(req.Password)) > 72 {
-		log.Printf("password but have less than 72 bytes")
 		responses.Error(
 			c,
 			http.StatusBadRequest,
 			"Password must not exceed 72 bytes",
+			nil,
 		)
 		return
 	}
@@ -100,11 +103,11 @@ func (h *AuthHandler) Register(c *gin.Context) {
 	// 3. hash password
 	hashedPassword, err := validators.HashPassword(req.Password)
 	if err != nil {
-		log.Printf("Unable to process password: %v", err)
 		responses.Error(
 			c,
 			http.StatusInternalServerError,
 			"Unable to process password",
+			err,
 		)
 		return
 	}
@@ -133,23 +136,25 @@ func (h *AuthHandler) Register(c *gin.Context) {
 				c,
 				http.StatusConflict,
 				"An account with this email already exists",
+				err,
 			)
 			return
 		}
-		log.Printf("Unable to complete registration: %v", err)
+
 		responses.Error(
 			c,
 			http.StatusInternalServerError,
 			"Unable to complete registration",
+			err,
 		)
 		return
 	}
 
-	// 7. Send email with 
+	// 7. Send email with
 	payload := services.SendEmailRequest{
 		Receiver: req.Email,
-		Subject: "Validating email",
-		Body: "this is the test body",
+		Subject:  "Validating email",
+		Body:     "this is the test body",
 	}
 
 	if err = h.emailService.SendEmail(c.Request.Context(), payload); err != nil {
@@ -158,10 +163,10 @@ func (h *AuthHandler) Register(c *gin.Context) {
 			c,
 			http.StatusInternalServerError,
 			"failed to send validation email",
+			err,
 		)
 		return
 	}
-
 
 	// 6. Return success
 	log.Printf("Registration successful the user")
@@ -177,6 +182,10 @@ func (h *AuthHandler) Register(c *gin.Context) {
 	)
 }
 
+
+// Login handles user login requests. It validates the input, checks the user's credentials,
+// generates access and refresh tokens, creates a new session, and returns the tokens to the client.
+// It also checks the user's account status and returns appropriate error messages for invalid credentials or inactive accounts.
 func (h *AuthHandler) Login(c *gin.Context) {
 	var req requests.LoginRequest
 	now := time.Now().UTC()
@@ -188,6 +197,7 @@ func (h *AuthHandler) Login(c *gin.Context) {
 			c,
 			http.StatusBadRequest,
 			"Invalid login details",
+			err,
 		)
 		return
 	}
@@ -204,6 +214,7 @@ func (h *AuthHandler) Login(c *gin.Context) {
 				c,
 				http.StatusUnauthorized,
 				"Invalid email or password",
+				err,
 			)
 			return
 		}
@@ -211,6 +222,7 @@ func (h *AuthHandler) Login(c *gin.Context) {
 			c,
 			http.StatusInternalServerError,
 			"Unable to complete login",
+			err,
 		)
 		return
 	}
@@ -222,6 +234,7 @@ func (h *AuthHandler) Login(c *gin.Context) {
 			c,
 			http.StatusUnauthorized,
 			"Invalid email or password",
+			err,
 		)
 		return
 	}
@@ -232,6 +245,7 @@ func (h *AuthHandler) Login(c *gin.Context) {
 			c,
 			http.StatusForbidden,
 			"Your account is not active",
+			err,
 		)
 		return
 	}
@@ -251,6 +265,7 @@ func (h *AuthHandler) Login(c *gin.Context) {
 			c,
 			http.StatusInternalServerError,
 			"Unable to complete login",
+			err,
 		)
 		return
 	}
@@ -270,6 +285,7 @@ func (h *AuthHandler) Login(c *gin.Context) {
 			c,
 			http.StatusInternalServerError,
 			"Unable to complete login",
+			err,
 		)
 		return
 	}
@@ -296,15 +312,12 @@ func (h *AuthHandler) Login(c *gin.Context) {
 		CreatedAt: now,
 	}
 
-	log.Printf("new session id: %v", newSession.ID)
-
-
 	if err := h.sessionRepo.Create(c.Request.Context(), newSession); err != nil {
-		log.Printf("failed to create refresh token session: %v", err)
 		responses.Error(
 			c,
 			http.StatusInternalServerError,
 			"failed to create session",
+			err,
 		)
 		return
 	}
@@ -330,6 +343,10 @@ func (h *AuthHandler) Login(c *gin.Context) {
 	)
 }
 
+// RefreshToken handles the refresh token rotation process. 
+// It validates the provided refresh token, checks its status, 
+// generates a new refresh token and access token, and returns them to the client. 
+// It also revokes the old refresh token session to ensure security.
 func (h *AuthHandler) RefreshToken(c *gin.Context) {
 	ctx := c.Request.Context()
 	var req requests.RefreshTokenRequest
@@ -342,6 +359,7 @@ func (h *AuthHandler) RefreshToken(c *gin.Context) {
 			c,
 			http.StatusBadRequest,
 			"Refresh token is required",
+			err,
 		)
 		return
 	}
@@ -352,11 +370,11 @@ func (h *AuthHandler) RefreshToken(c *gin.Context) {
 		h.issuer,
 	)
 	if err != nil {
-		log.Printf(err.Error())
 		responses.Error(
 			c,
 			http.StatusUnauthorized,
 			"Invalid or expired refresh token",
+			err,
 		)
 		return
 	}
@@ -373,6 +391,7 @@ func (h *AuthHandler) RefreshToken(c *gin.Context) {
 			c,
 			http.StatusUnauthorized,
 			"Invalid refresh token",
+			err,
 		)
 		return
 	}
@@ -386,6 +405,7 @@ func (h *AuthHandler) RefreshToken(c *gin.Context) {
 			c,
 			http.StatusUnauthorized,
 			"Invalid refresh token",
+			nil,
 		)
 		return
 	}
@@ -396,6 +416,7 @@ func (h *AuthHandler) RefreshToken(c *gin.Context) {
 			c,
 			http.StatusUnauthorized,
 			"Refresh token has expired or been revoked",
+			nil,
 		)
 		return
 	}
@@ -410,6 +431,7 @@ func (h *AuthHandler) RefreshToken(c *gin.Context) {
 			c,
 			http.StatusUnauthorized,
 			"Invalid refresh token",
+			err,
 		)
 		return
 	}
@@ -420,6 +442,7 @@ func (h *AuthHandler) RefreshToken(c *gin.Context) {
 			c,
 			http.StatusForbidden,
 			"Account is not active",
+			nil,
 		)
 		return
 	}
@@ -440,6 +463,7 @@ func (h *AuthHandler) RefreshToken(c *gin.Context) {
 			c,
 			http.StatusInternalServerError,
 			"Unable to refresh token",
+			err,
 		)
 		return
 	}
@@ -472,6 +496,7 @@ func (h *AuthHandler) RefreshToken(c *gin.Context) {
 			c,
 			http.StatusUnauthorized,
 			"Refresh token rotation failed",
+			err,
 		)
 		return
 	}
@@ -491,6 +516,7 @@ func (h *AuthHandler) RefreshToken(c *gin.Context) {
 			c,
 			http.StatusInternalServerError,
 			"Session refreshed, but access token generation failed",
+			err,
 		)
 		return
 	}
@@ -508,6 +534,9 @@ func (h *AuthHandler) RefreshToken(c *gin.Context) {
 	)
 }
 
+
+// Logout handles user logout requests. 
+// It validates the provided refresh token, verifies its ownership, and revokes the associated session to log the user out.
 func (h *AuthHandler) Logout(c *gin.Context) {
 	ctx := c.Request.Context()
 
@@ -519,6 +548,7 @@ func (h *AuthHandler) Logout(c *gin.Context) {
 			c,
 			http.StatusBadRequest,
 			"Refresh token is required",
+			err,
 		)
 		return
 	}
@@ -533,6 +563,7 @@ func (h *AuthHandler) Logout(c *gin.Context) {
 			c,
 			http.StatusUnauthorized,
 			"Invalid refresh token",
+			err,
 		)
 		return
 	}
@@ -547,6 +578,7 @@ func (h *AuthHandler) Logout(c *gin.Context) {
 			c,
 			http.StatusUnauthorized,
 			"Invalid refresh token",
+			err,
 		)
 		return
 	}
@@ -560,6 +592,7 @@ func (h *AuthHandler) Logout(c *gin.Context) {
 			c,
 			http.StatusUnauthorized,
 			"Invalid refresh token",
+			nil,
 		)
 		return
 	}
@@ -570,6 +603,7 @@ func (h *AuthHandler) Logout(c *gin.Context) {
 			c,
 			http.StatusUnauthorized,
 			"Invalid refresh token",
+			nil,
 		)
 		return
 	}
@@ -584,6 +618,7 @@ func (h *AuthHandler) Logout(c *gin.Context) {
 			c,
 			http.StatusInternalServerError,
 			"Failed to logout",
+			err,
 		)
 		return
 	}
@@ -597,6 +632,7 @@ func (h *AuthHandler) Logout(c *gin.Context) {
 	)
 }
 
+// LogoutAll handles requests to log out from all devices.
 func (h *AuthHandler) LogoutAll(c *gin.Context) {
 	// Get authenticated user ID from your access-token middleware.
 	userID := c.GetString("user_id")
@@ -606,6 +642,7 @@ func (h *AuthHandler) LogoutAll(c *gin.Context) {
 			c,
 			http.StatusUnauthorized,
 			"Unauthorized",
+			nil,
 		)
 		return
 	}
@@ -619,6 +656,7 @@ func (h *AuthHandler) LogoutAll(c *gin.Context) {
 			c,
 			http.StatusInternalServerError,
 			"Failed to logout from all devices",
+			err,
 		)
 		return
 	}
@@ -631,20 +669,27 @@ func (h *AuthHandler) LogoutAll(c *gin.Context) {
 	)
 }
 
+// VerifyEmail handles email verification requests.
 func (h *AuthHandler) VerifyEmail(c *gin.Context) {
 	var req requests.VerifyEmailRequest
 
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{
-			"error": "Verification token is required",
-		})
+		responses.Error(
+			c,
+			http.StatusBadRequest,
+			"Verification token is required",
+			err,
+		)
 		return
 	}
 	token := strings.TrimSpace(req.Token)
 	if token == "" || len(token) > 256 {
-		c.JSON(http.StatusBadRequest, gin.H{
-			"error": "Invalid verification token",
-		})
+		responses.Error(
+			c,
+			http.StatusBadRequest,
+			"Invalid verification token",
+			nil,
+		)
 		return
 	}
 
@@ -662,6 +707,7 @@ func (h *AuthHandler) VerifyEmail(c *gin.Context) {
 				c,
 				http.StatusBadRequest,
 				"Verification token is invalid, expired, or already used",
+				err,
 			)
 			return
 		}
@@ -669,6 +715,7 @@ func (h *AuthHandler) VerifyEmail(c *gin.Context) {
 			c,
 			http.StatusInternalServerError,
 			"Failed to verify email",
+			err,
 		)
 		return
 	}
@@ -682,6 +729,7 @@ func (h *AuthHandler) VerifyEmail(c *gin.Context) {
 
 }
 
+// ResendVerificationEmail handles requests to resend email verification emails.
 func (h *AuthHandler) ResendVerificationEmail(c *gin.Context) {
 	var req requests.ResendVerificationRequest
 
@@ -690,6 +738,7 @@ func (h *AuthHandler) ResendVerificationEmail(c *gin.Context) {
 			c,
 			http.StatusBadRequest,
 			"A valid email address is required",
+			err,
 		)
 		return
 	}
@@ -704,6 +753,7 @@ func (h *AuthHandler) ResendVerificationEmail(c *gin.Context) {
 			c,
 			http.StatusInternalServerError,
 			"error while resending validation email",
+			err,
 		)
 		return
 	}
@@ -713,6 +763,7 @@ func (h *AuthHandler) ResendVerificationEmail(c *gin.Context) {
 			c,
 			http.StatusForbidden,
 			"email already verified",
+			nil,
 		)
 	}
 
@@ -722,6 +773,7 @@ func (h *AuthHandler) ResendVerificationEmail(c *gin.Context) {
 			c,
 			http.StatusInternalServerError,
 			"Failed to generate verification token",
+			err,
 		)
 		return
 	}
@@ -741,6 +793,7 @@ func (h *AuthHandler) ResendVerificationEmail(c *gin.Context) {
 			c,
 			http.StatusInternalServerError,
 			"Failed to create verification request",
+			err,
 		)
 		return
 	}
@@ -761,6 +814,7 @@ func (h *AuthHandler) ResendVerificationEmail(c *gin.Context) {
 			c,
 			http.StatusInternalServerError,
 			"failed to resend email verification",
+			err,
 		)
 		return
 	}
@@ -774,11 +828,13 @@ func (h *AuthHandler) ResendVerificationEmail(c *gin.Context) {
 
 }
 
+// ForgotPassword handles requests to initiate the password reset process.
+// TODO - implement it
 func (h *AuthHandler) ForgotPassword(c *gin.Context) {
 	var req requests.ForgotPasswordRequest
 
 	if err := c.ShouldBindJSON(&req); err != nil {
-		responses.Error(c, http.StatusBadRequest, "Invalid request")
+		responses.Error(c, http.StatusBadRequest, "Invalid request", err)
 		return
 	}
 
@@ -795,11 +851,14 @@ func (h *AuthHandler) ForgotPassword(c *gin.Context) {
 		nil,
 	)
 }
+
+// ResetPassword handles requests to reset a user's password using a valid reset token.
+// TODO - implement it
 func (h *AuthHandler) ResetPassword(c *gin.Context) {
 	var req requests.ResetPasswordRequest
 
 	if err := c.ShouldBindJSON(&req); err != nil {
-		responses.Error(c, http.StatusBadRequest, "Invalid request")
+		responses.Error(c, http.StatusBadRequest, "Invalid request", err)
 		return
 	}
 
@@ -818,26 +877,28 @@ func (h *AuthHandler) ResetPassword(c *gin.Context) {
 		nil,
 	)
 }
+
+// ChangePassword handles requests to change a user's password while they are logged in.
 func (h *AuthHandler) ChangePassword(c *gin.Context) {
 	var req requests.ChangePasswordRequest
 	ctx := c.Request.Context()
 
 	if err := c.ShouldBindJSON(&req); err != nil {
-		responses.Error(c, http.StatusBadRequest, "Invalid request")
+		responses.Error(c, http.StatusBadRequest, "Invalid request", err)
 		return
 	}
 
 	userID := c.GetString("user_id")
 
 	if userID == "" {
-		responses.Error(c, http.StatusUnauthorized, "Unauthorized")
+		responses.Error(c, http.StatusUnauthorized, "Unauthorized", nil)
 		return
 	}
 
 	// 1. Find user by ID.
 	user, err := h.userRepo.FindByID(ctx, userID)
 	if err != nil {
-		responses.Error(c, http.StatusUnauthorized, "Unauthorized")
+		responses.Error(c, http.StatusUnauthorized, "Unauthorized", err)
 		return
 	}
 
@@ -848,6 +909,7 @@ func (h *AuthHandler) ChangePassword(c *gin.Context) {
 			c,
 			http.StatusUnauthorized,
 			"current password is invalid",
+			nil,
 		)
 		return
 	}
@@ -859,6 +921,7 @@ func (h *AuthHandler) ChangePassword(c *gin.Context) {
 			c,
 			http.StatusUnauthorized,
 			"unable to process the new password",
+			err,
 		)
 		return
 	}
@@ -870,6 +933,7 @@ func (h *AuthHandler) ChangePassword(c *gin.Context) {
 			c,
 			http.StatusInternalServerError,
 			"Unable to change the password",
+			err,
 		)
 		return
 	}
@@ -885,27 +949,29 @@ func (h *AuthHandler) ChangePassword(c *gin.Context) {
 	)
 }
 
-
+// ApproveUser handles requests to approve a user's account.
+// It updates the user's status and other details in the database.
+// This method is used by administrators to approve a user's account and set their associated details.
 func (h *AuthHandler) ApproveUser(c *gin.Context) {
 	var req requests.ApproveUserRequest
 	ctx := c.Request.Context()
 
 	if err := c.ShouldBindJSON(&req); err != nil {
-		responses.Error(c, http.StatusBadRequest, "Invalid request")
+		responses.Error(c, http.StatusBadRequest, "Invalid request", err)
 		return
 	}
 
 	email := req.Email
 
 	if email == "" {
-		responses.Error(c, http.StatusBadRequest, "Invalid request")
+		responses.Error(c, http.StatusBadRequest, "Invalid request", nil)
 		return
 	}
 
 	// 1. Find user by ID.
 	_, err := h.userRepo.FindByEmail(ctx, email)
 	if err != nil {
-		responses.Error(c, http.StatusNotFound, "No user with give email.")
+		responses.Error(c, http.StatusNotFound, "No user with give email.", err)
 		return
 	}
 
@@ -919,6 +985,7 @@ func (h *AuthHandler) ApproveUser(c *gin.Context) {
 			c,
 			http.StatusNotFound,
 			"failed to approve user",
+			err,
 		)
 		return
 	}
@@ -929,10 +996,4 @@ func (h *AuthHandler) ApproveUser(c *gin.Context) {
 		"user approval successful",
 		nil,
 	)
-
-
-
-
-
-
 }

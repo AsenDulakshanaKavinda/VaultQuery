@@ -1,6 +1,7 @@
 package repositories
 
 import (
+	"auth_service/internal/exceptions"
 	"auth_service/internal/models"
 	"context"
 	"database/sql"
@@ -9,8 +10,6 @@ import (
 	"net"
 	"time"
 )
-
-var ErrSessionNotFound = errors.New("session not found")
 
 type SessionRepository struct {
 	db *sql.DB
@@ -107,7 +106,7 @@ func (r *SessionRepository) FindByID(ctx context.Context, id string) (*models.Re
 
 	s, err := scanRefreshToken(r.db.QueryRowContext(ctx, query, id))
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil, fmt.Errorf("%w: no session with ID %s", ErrSessionNotFound, id)
+		return nil, fmt.Errorf("%w: no session with ID %s", exceptions.ErrSessionNotFound, id)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("failed to find session by ID: %w", err)
@@ -122,7 +121,7 @@ func (r *SessionRepository) FindByRefreshTokenHash(ctx context.Context, hash str
 
 	s, err := scanRefreshToken(r.db.QueryRowContext(ctx, query, []byte(hash)))
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil, fmt.Errorf("%w: no session for given refresh token hash", ErrSessionNotFound)
+		return nil, fmt.Errorf("%w: no session for given refresh token hash", exceptions.ErrSessionNotFound)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("failed to find session by refresh token hash: %w", err)
@@ -180,7 +179,7 @@ func (r *SessionRepository) UpdateRefreshToken(ctx context.Context, sessionID st
 		return fmt.Errorf("failed to check affected rows: %w", err)
 	}
 	if rows == 0 {
-		return fmt.Errorf("%w: no active session with ID %s", ErrSessionNotFound, sessionID)
+		return fmt.Errorf("%w: no active session with ID %s", exceptions.ErrSessionNotFound, sessionID)
 	}
 	return nil
 }
@@ -205,7 +204,7 @@ func (r *SessionRepository) Revoke(ctx context.Context, id string) error {
 		return fmt.Errorf("failed to check affected rows: %w", err)
 	}
 	if rows == 0 {
-		return fmt.Errorf("%w: no active session with ID %s", ErrSessionNotFound, id)
+		return fmt.Errorf("%w: no active session with ID %s", exceptions.ErrSessionNotFound, id)
 	}
 	return nil
 }
@@ -229,11 +228,7 @@ func (r *SessionRepository) RevokeAllByUserID(ctx context.Context, id string) er
 
 // Rotate atomically revokes an old refresh token session and inserts a new refresh token session.
 // If either operation fails, the entire transaction is rolled back.
-func (r *SessionRepository) Rotate(
-	ctx context.Context,
-	oldSessionID string,
-	newSession *models.RefreshToken,
-) error {
+func (r *SessionRepository) Rotate(ctx context.Context, oldSessionID string, newSession *models.RefreshToken) error {
 
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -272,7 +267,7 @@ func (r *SessionRepository) Rotate(
 	if rowsAffected == 0 {
 		return fmt.Errorf(
 			"%w: old session is missing, expired, or already revoked",
-			ErrSessionNotFound,
+			exceptions.ErrSessionNotFound,
 		)
 	}
 

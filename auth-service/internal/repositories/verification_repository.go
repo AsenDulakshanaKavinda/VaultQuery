@@ -78,6 +78,8 @@ func (r *VerificationRepository) Create(
 	return nil
 }
 
+// ConsumeAndVerify consumes a verification token and verifies the associated user's email.
+// It returns an error if the token is invalid, expired, or if the verification fails.
 func (r *VerificationRepository) ConsumeAndVerify(
 	ctx context.Context,
 	tokenHash []byte,
@@ -206,7 +208,6 @@ func (r *VerificationRepository) DeleteExpired(ctx context.Context) error {
 	}
 	return nil
 }
-
 
 // DeleteByTokenHash removes a verification token using its SHA-256 hash.
 func (r *VerificationRepository) DeleteByTokenHash(

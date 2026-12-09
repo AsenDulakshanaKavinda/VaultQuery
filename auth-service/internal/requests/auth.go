@@ -12,9 +12,7 @@ type LoginRequest struct {
 }
 
 type RefreshTokenRequest struct {
-	// AccessToken  string `json:"access_token,omitempty"`
 	RefreshToken string `json:"refresh_token" binding:"required"`
-	// ExpiresIn    int    `json:"expires_in,omitempty"`
 }
 
 type LogoutRequest struct {
