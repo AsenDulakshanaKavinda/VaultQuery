@@ -2,18 +2,19 @@
 
 from functools import lru_cache
 from pathlib import Path
-from qdrant_client import QdrantClient
-from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker
 
-from data_onboarding.core import get_settings
-from data_onboarding.connectors.base import BaseConnector
-from data_onboarding.connectors.s3 import S3Connector
+from qdrant_client import QdrantClient
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
 from data_onboarding.acl.mapper import AclMapper
 from data_onboarding.chunkers.token_chunker import TokenChunker
+from data_onboarding.connectors.base import BaseConnector
+from data_onboarding.connectors.s3 import S3Connector
+from data_onboarding.core import get_settings
 from data_onboarding.embedding.providers import LocalSentenceTransformerEmbedder
+from data_onboarding.pipeline.ingest_pipeline import SmartIngestionPipeline
 from data_onboarding.storage.qdrant_store import QdrantVectorStore
 from data_onboarding.storage.state_store import PostgresStateStore
-from data_onboarding.pipeline.ingest_pipeline import SmartIngestionPipeline
 
 settings = get_settings()
 

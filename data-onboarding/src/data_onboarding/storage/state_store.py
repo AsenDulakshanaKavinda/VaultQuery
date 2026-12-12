@@ -3,8 +3,8 @@ import hashlib
 import json
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
-from datetime import datetime, timezone
-from typing import List, Optional, Tuple
+from datetime import UTC, datetime
+from typing import Optional
 
 from sqlalchemy import DateTime, Index, String, create_engine, delete, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -117,8 +117,6 @@ async def get_db_session(db_url: str) -> AsyncGenerator[AsyncSession, None]:
     3. If an object is deleted or removed from S3, SharePoint, or Jira, the pipeline compares the active live items against the state store. Any document present in the state store but missing from the live source is flagged as a tombstone, triggering the automatic removal of its vectors from Qdrant to ensure stale or deleted data doesn't remain searchable.
     4. Network failures, pipeline crashes, or scheduled cron jobs can cause syncs to overlap or restart midway. The state store (backed by a composite primary key on source_system and source_id) ensures that running the ingestion pipeline multiple times is entirely safe and idempotent—it will update state rather than duplicate vector points or corrupt tracking data.
     """
-
-
 class PostgresStateStore:
     """Persistent state store for document hashes and ACLs, backed by PostgreSQL."""
 
@@ -127,7 +125,7 @@ class PostgresStateStore:
 
     async def get_state(
         self, source_system: str, source_id: str
-    ) -> Optional[Tuple[str, str]]:
+    ) -> tuple[str, str] | None:
         """Returns (content_hash, acl_groups_hash) if exists."""
         db = await Database.get_instance(self.db_url)
         async with db.session_factory() as session:
@@ -148,36 +146,35 @@ class PostgresStateStore:
         source_system: str,
         source_id: str,
         content_bytes: bytes,
-        allowed_groups: List[str],
+        allowed_groups: list[str],
     ):
         """Upserts state using PostgreSQL native ON CONFLICT via SQLAlchemy construct."""
         content_hash = hashlib.sha256(content_bytes).hexdigest()
         acl_hash = self.compute_acl_hash(allowed_groups)
-        sync_time = datetime.now(timezone.utc)
+        sync_time = datetime.now(UTC)
 
         db = await Database.get_instance(self.db_url)
-        async with db.session_factory() as session:
-            async with session.begin():
-                stmt = pg_insert(DocumentState).values(
-                    source_system=source_system,
-                    source_id=source_id,
-                    content_hash=content_hash,
-                    acl_groups_hash=acl_hash,
-                    last_synced_at=sync_time,
-                )
+        async with db.session_factory() as session, session.begin():
+            stmt = pg_insert(DocumentState).values(
+                source_system=source_system,
+                source_id=source_id,
+                content_hash=content_hash,
+                acl_groups_hash=acl_hash,
+                last_synced_at=sync_time,
+            )
 
-                upsert_stmt = stmt.on_conflict_do_update(
-                    index_elements=["source_system", "source_id"],
-                    set_={
-                        "content_hash": stmt.excluded.content_hash,
-                        "acl_groups_hash": stmt.excluded.acl_groups_hash,
-                        "last_synced_at": stmt.excluded.last_synced_at,
-                    },
-                )
-                await session.execute(upsert_stmt)
+            upsert_stmt = stmt.on_conflict_do_update(
+                index_elements=["source_system", "source_id"],
+                set_={
+                    "content_hash": stmt.excluded.content_hash,
+                    "acl_groups_hash": stmt.excluded.acl_groups_hash,
+                    "last_synced_at": stmt.excluded.last_synced_at,
+                },
+            )
+            await session.execute(upsert_stmt)
 
     @staticmethod
-    def compute_acl_hash(allowed_groups: List[str]) -> str:
+    def compute_acl_hash(allowed_groups: list[str]) -> str:
         """Computes a deterministic hash for the list of allowed groups."""
         return hashlib.sha256(
             json.dumps(sorted(list(set(allowed_groups)))).encode()
@@ -199,10 +196,9 @@ class PostgresStateStore:
             return
 
         db = await Database.get_instance(self.db_url)
-        async with db.session_factory() as session:
-            async with session.begin():
-                stmt = delete(DocumentState).where(
-                    DocumentState.source_system == source_system,
-                    DocumentState.source_id.in_(source_ids),
-                )
-                await session.execute(stmt)
+        async with db.session_factory() as session, session.begin():
+            stmt = delete(DocumentState).where(
+                DocumentState.source_system == source_system,
+                DocumentState.source_id.in_(source_ids),
+            )
+            await session.execute(stmt)

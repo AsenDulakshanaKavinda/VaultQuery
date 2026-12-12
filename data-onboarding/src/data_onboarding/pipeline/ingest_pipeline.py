@@ -6,11 +6,10 @@ from data_onboarding.connectors.base import BaseConnector
 from data_onboarding.connectors.s3 import SourceNotFoundError
 from data_onboarding.domain.ids import make_doc_id
 from data_onboarding.embedding.providers import LocalSentenceTransformerEmbedder
+from data_onboarding.observability.logging import log
 from data_onboarding.processing.parsers.layout_parser import LayoutParser
 from data_onboarding.storage.qdrant_store import QdrantVectorStore
 from data_onboarding.storage.state_store import PostgresStateStore
-
-from data_onboarding.observability.logging import log
 
 """
 class IngestionPipeline:

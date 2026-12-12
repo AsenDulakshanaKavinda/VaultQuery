@@ -1,7 +1,10 @@
 from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from temporalio.client import Client
+
 from data_onboarding.api.sync_router import router
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
