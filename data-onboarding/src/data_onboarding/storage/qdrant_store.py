@@ -1,6 +1,4 @@
-from qdrant_client import QdrantClient
-from qdrant_client import models
-
+from qdrant_client import QdrantClient, models
 
 
 class QdrantVectorStore:

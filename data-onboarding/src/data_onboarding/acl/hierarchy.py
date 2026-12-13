@@ -2,7 +2,7 @@ from data_onboarding.acl.acl import GroupHierarchy, UserContext
 
 
 class GroupResolver:
-    def __int__(
+    def __init__(
         self, hierarchy: GroupHierarchy, quarantine_group: str = "grp_quarantine"
     ):
         self.hierarchy = hierarchy
@@ -50,7 +50,7 @@ class GroupResolver:
         """Returns the set of groups that are allowed for a given role claim, excluding quarantine."""
         mapped_group = self.hierarchy.role_claim_to_group.get(role_claim)
         if not mapped_group:
-            return frozenset
+            return frozenset()
         return self.groups_for_group(mapped_group)
 
     def build_user_context(

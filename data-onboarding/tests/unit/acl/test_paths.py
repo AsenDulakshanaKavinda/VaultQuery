@@ -25,7 +25,7 @@ def test_normalize_path_climb_above_root_raises():
         normalize_path("/SharePoint/../../x.pdf")
 
 def test_normalize_path_null_byte_raises():
-    with pytest.raises(ValueError, match='Null byte'):
+    with pytest.raises(ValueError, match='null byte in path'):
         normalize_path("/SharePoint/Legal/\x00x.pdf")
 
 def test_path_has_prefix_segment_boundary():

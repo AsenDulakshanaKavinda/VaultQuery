@@ -5,10 +5,12 @@
 
 
 import os
-from pathlib import Path
 from functools import lru_cache
-from fastapi import HTTPException, status
+from pathlib import Path
+
 import jwt
+from fastapi import HTTPException, status
+
 
 @lru_cache(maxsize=1)
 def get_public_key() -> str:

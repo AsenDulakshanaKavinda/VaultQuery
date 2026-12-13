@@ -27,13 +27,19 @@ settings = get_settings()
 
 @dataclass(frozen=True)
 class AclDecision:
-    """immutable result of an ACL mapping operation."""
+    """
+    frozen dataclass representing the result of an ACL mapping decision.
+    - allowed_groups: a tuple of allowed group names (e.g., ("grp_tier1_support", "grp_tier2_support")).
+    - rule_id: the ID of the rule that matched, or None if no rule matched (indicating quarantine).
+    - quarantined: a boolean property indicating whether the decision is to quarantine (True if rule_id is None, False otherwise).
+    """
 
     allowed_groups: tuple[str, ...]
     rule_id: str | None
 
     @property
     def quarantined(self) -> bool:
+        """Returns True if the decision is to quarantine (i.e., no matching rule), False otherwise."""
         return self.rule_id is None
 
 
@@ -43,9 +49,9 @@ class AclMapper:
     def __init__(self, rules: list[AclRule], quarantine_group: str = "grp_quarantine"):
         self.rules = rules
         self.quarantine_group = quarantine_group
-        self._compiled_rules = [self._compiled_rules(r) for r in rules]
+        self._compiled_rules = [self._compiled_rule(r) for r in rules]
 
-    def _compiled_rules(self, rule: AclRule) -> dict[str, Any]:
+    def _compiled_rule(self, rule: AclRule) -> dict[str, Any]:
         """Compiles an AclRule into a dict for efficient matching."""
         compiled: dict[str, Any] = {
             "rule": rule,
@@ -140,4 +146,6 @@ class AclMapper:
             )
             parsed_rules.append(rule)
 
+        for p in parsed_rules:
+            print(f"----\n{p}") 
         return cls(rules=parsed_rules, quarantine_group=quarantine_group)

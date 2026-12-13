@@ -1,13 +1,10 @@
 
+import jwt
 from fastapi import HTTPException, Security, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-import jwt
-from pydantic import BaseModel
-
 
 from data_onboarding.acl.acl import GroupName, UserContext
 from data_onboarding.core import get_settings
-
 
 settings = get_settings()
 security = HTTPBearer
@@ -39,5 +36,5 @@ async def get_current_user_context(credentials: HTTPAuthorizationCredentials = S
     except jwt.PyJWKError as e:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=f"Could not validate credentials: {str(e)}",
+            detail=f"Could not validate credentials: {e!s}",
         )
